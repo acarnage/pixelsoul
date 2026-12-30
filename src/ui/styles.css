@@ -204,8 +204,8 @@ body {
 
 .arena-canvas {
   width: 100%;
-  max-width: 760px;
-  aspect-ratio: 360 / 200;
+  max-width: 780px;
+  aspect-ratio: 480 / 260;
 }
 
 /* Buttons */

@@ -14,10 +14,12 @@ export type PixelKind = "mat" | "brillant" | "master" | "faille";
 export type WeaponSilhouetteId =
   | "dagger"
   | "orb"
+  | "tome"
+  | "axe"
   | "sword"
+  | "hammer"
   | "scythe"
-  | "staff"
-  | "hammer";
+  | "chakram";
 
 export type PositionSlot = "front" | "mid" | "back";
 

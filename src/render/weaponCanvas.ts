@@ -74,7 +74,7 @@ export function mountWeaponCanvas(
   canvas.height = SIZE;
 
   const ctx = canvas.getContext("2d")!;
-  const fx = new PixelFxLayer(160, 160); // crisp 2x pixel-art VFX overlay
+  const fx = new PixelFxLayer();
 
   let weapon = initialWeapon;
   let mode: "reveal" | "mutate" = "reveal";
@@ -289,7 +289,7 @@ export function mountWeaponCanvas(
     }
 
     // Composite real patch-gg/pixelfx bursts on top!
-    fx.drawTo(ctx, SIZE, SIZE);
+    fx.drawTo(ctx);
 
     rafId = requestAnimationFrame(render);
   };
@@ -304,10 +304,13 @@ export function mountWeaponCanvas(
       mode = nextMode;
     },
     triggerFxAtCell(cell: PixelCell, fxKey: string, color?: ColorFamily) {
-      // Map 16x16 grid into 160x160 fx canvas coordinates
-      const fxX = (cell.x + 0.5) * 10;
-      const fxY = (cell.y + 0.5) * 10;
-      fx.spawn(fxKey, fxX, fxY, { color: color ?? cell.color, maxLife: 1.1 });
+      const fxX = (cell.x + 0.5) * CELL;
+      const fxY = (cell.y + 0.5) * CELL;
+      fx.spawn(fxKey, fxX, fxY, {
+        color: color ?? cell.color,
+        scale: 1.15,
+        maxLife: 1.0,
+      });
     },
     destroy() {
       cancelAnimationFrame(rafId);

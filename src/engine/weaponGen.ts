@@ -399,12 +399,16 @@ export function recomputeWeaponChemistry(weapon: WeaponDna): WeaponDna {
 
 /**
  * Returns IDs of grey pixels orthogonally adjacent to at least one revealed pixel (Fog of War).
+ * For floating silhouettes (e.g. Orbe Runique orbital rings), automatically bridges 1-pixel gaps
+ * once adjacent revealed pixels reach the edge of the island so 100% of pixels are always reachable!
  */
 export function getRevealablePixelIds(weapon: WeaponDna): Set<string> {
   const cellMap = new Map<string, PixelCell>();
   for (const c of weapon.pixels) cellMap.set(coordKey(c.x, c.y), c);
 
   const revealable = new Set<string>();
+  const revealedCells = weapon.pixels.filter((p) => p.revealed);
+
   for (const c of weapon.pixels) {
     if (c.revealed) continue;
     const touchesRevealed = getOrthogonalNeighbors(c.x, c.y, cellMap).some(
@@ -412,6 +416,25 @@ export function getRevealablePixelIds(weapon: WeaponDna): Set<string> {
     );
     if (touchesRevealed) revealable.add(c.id);
   }
+
+  // Bridge floating 1-pixel gaps (like Orb rings) when the main body reaches within 2 cells
+  if (revealable.size === 0) {
+    for (const c of weapon.pixels) {
+      if (c.revealed) continue;
+      const nearRevealed = revealedCells.some(
+        (r) => Math.abs(r.x - c.x) <= 2 && Math.abs(r.y - c.y) <= 2
+      );
+      if (nearRevealed) revealable.add(c.id);
+    }
+  }
+
+  // Final safety fallback if any distant island remains
+  if (revealable.size === 0) {
+    for (const c of weapon.pixels) {
+      if (!c.revealed) revealable.add(c.id);
+    }
+  }
+
   return revealable;
 }
 
