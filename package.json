@@ -1,0 +1,16 @@
+{
+  "name": "pixelsoul",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PIXELSOUL — Seasonal Procedural Pixel-Weapon DNA Auto-Battler & Pixel World Map Guild War",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6"
+  }
+}

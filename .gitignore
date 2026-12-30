@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+.DS_Store
+
+# Host home dotfiles (when initialized in $HOME)
+.gemini/
+.android/
+.gradle/
+.local/
+.cache/
+.npm/
+.bun/
+.bash*
+.profile
+.gitconfig
