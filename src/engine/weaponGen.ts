@@ -4,8 +4,10 @@ import {
   HIDDEN_SYNERGIES,
   MASTER_NODES,
   getBrightDef,
+  getBrightTraitsForWeapon,
   getFlawDef,
   getMasterDef,
+  getMasterNodesForWeapon,
 } from "./dnaCatalog";
 import { COLOR_META, CORE_COLORS } from "./palette";
 import { SeededRng } from "./rng";
@@ -74,11 +76,23 @@ export function generateWeapon(
   const tpl = SILHOUETTES[silhouetteId];
   const coords = buildSilhouetteCoords(silhouetteId, rng);
 
-  // Pick chromatic profile (measured dominance, never confetti)
-  const shuffledColors = rng.shuffle(CORE_COLORS);
-  const dominantColor = shuffledColors[0];
-  const secondaryColor = shuffledColors[1];
-  const accentColor = shuffledColors[2];
+  // Coherent weapon-scoped pools (e.g. Hammer gets thunder/martial, Tome gets curses/arcane!)
+  const weaponMasters = getMasterNodesForWeapon(silhouetteId);
+  const weaponBrights = getBrightTraitsForWeapon(silhouetteId);
+  const masterColorsAvailable = [
+    ...new Set(weaponMasters.map((m) => m.color)),
+  ] as CoreColorFamily[];
+  const otherColors = CORE_COLORS.filter(
+    (c) => !masterColorsAvailable.includes(c)
+  );
+
+  // Pick chromatic profile from colors coherent with this weapon's spell pool
+  const shuffledMasterCols = rng.shuffle(masterColorsAvailable);
+  const dominantColor = shuffledMasterCols[0] ?? CORE_COLORS[0];
+  const secondaryColor =
+    shuffledMasterCols[1] ?? shuffledMasterCols[0] ?? CORE_COLORS[1];
+  const accentPool = [...shuffledMasterCols.slice(2), ...rng.shuffle(otherColors)];
+  const accentColor = accentPool[0] ?? CORE_COLORS[2];
 
   const pickChromaticColor = (): CoreColorFamily => {
     const r = rng.next();
@@ -145,22 +159,25 @@ export function generateWeapon(
     }
   }
 
-  // Assign Master Node definitions (one dominant color, one secondary color for build identity!)
+  // Assign Master Node definitions strictly from this weapon's coherent spell pool!
   const masterColors: CoreColorFamily[] = [dominantColor, secondaryColor];
   const usedMasterDefs = new Set<string>();
   picked2x2.forEach((block, idx) => {
     const color = masterColors[idx % masterColors.length];
-    const pool = MASTER_NODES.filter(
+    const pool = weaponMasters.filter(
       (m) => m.color === color && !usedMasterDefs.has(m.id)
     );
-    const def = rng.pick(pool.length ? pool : MASTER_NODES);
+    const fallbackPool = weaponMasters.filter((m) => !usedMasterDefs.has(m.id));
+    const def = rng.pick(
+      pool.length ? pool : fallbackPool.length ? fallbackPool : MASTER_NODES
+    );
     usedMasterDefs.add(def.id);
     const groupId = `master_${idx}`;
 
     block.ids.forEach((cid, i) => {
       const cell = cells.find((c) => c.id === cid)!;
       cell.kind = "master";
-      cell.color = color;
+      cell.color = def.color;
       cell.masterGroupId = groupId;
       cell.masterAnchor = i === 0;
       cell.traitId = def.id;
@@ -170,7 +187,7 @@ export function generateWeapon(
   // Remaining cells for 5 Bright Pixels and 2 Failles
   const remaining = rng.shuffle(cells.filter((c) => !usedCellIds.has(c.id)));
 
-  // Place 2 Failles (try to place at least one adjacent to a Master Node ~65% of the time for juicy Mutations!)
+  // Place 2 Failles (try to place at least one adjacent to a Master Node ~70% of the time for juicy Mutations!)
   const pickedFlawDefs = rng.shuffle(FLAWS).slice(0, 2);
   const adjacentToMaster = remaining.filter((c) =>
     getOrthogonalNeighbors(c.x, c.y, cellMap).some((n) => n.kind === "master")
@@ -191,20 +208,23 @@ export function generateWeapon(
     usedCellIds.add(cell.id);
   });
 
-  // Place 5 Bright Pixels
+  // Place 5 Bright Pixels strictly from this weapon's coherent pool!
   const brightPool = remaining.filter((c) => !usedCellIds.has(c.id));
   const usedBrightDefs = new Set<string>();
   const brightCount = Math.min(5, brightPool.length);
   for (let i = 0; i < brightCount; i++) {
     const cell = brightPool[i];
     const col = i < 2 ? dominantColor : i < 4 ? secondaryColor : accentColor;
-    const candidates = BRIGHT_TRAITS.filter(
+    const candidates = weaponBrights.filter(
       (b) => b.color === col && !usedBrightDefs.has(b.id)
     );
+    const fallback = weaponBrights.filter((b) => !usedBrightDefs.has(b.id));
     const def = rng.pick(
       candidates.length
         ? candidates
-        : BRIGHT_TRAITS.filter((b) => !usedBrightDefs.has(b.id))
+        : fallback.length
+        ? fallback
+        : BRIGHT_TRAITS
     );
     usedBrightDefs.add(def.id);
     cell.kind = "brillant";
@@ -502,26 +522,24 @@ export function mutatePixelRandomly(
   cell.mutatedCount += 1;
 
   if (cell.kind === "master" && cell.masterGroupId) {
-    const newColor = rng.pick(CORE_COLORS);
-    const pool = MASTER_NODES.filter(
-      (m) => m.color === newColor && m.id !== cell.traitId
-    );
-    const def = rng.pick(pool.length ? pool : MASTER_NODES);
+    const weaponMasters = getMasterNodesForWeapon(weapon.silhouetteId);
+    const pool = weaponMasters.filter((m) => m.id !== cell.traitId);
+    const def = rng.pick(pool.length ? pool : weaponMasters);
     for (const c of weapon.pixels) {
       if (c.masterGroupId === cell.masterGroupId) {
-        c.color = newColor;
+        c.color = def.color;
         c.traitId = def.id;
         c.mutatedCount += 1;
       }
     }
     recomputeWeaponChemistry(weapon);
     return {
-      summary: `Nœud Maître muté en « ${def.name} » (${COLOR_META[newColor].fantasy}) !`,
-      color: newColor,
+      summary: `Nœud Maître muté en « ${def.name} » (${COLOR_META[def.color].fantasy}) !`,
+      color: def.color,
     };
   }
 
-  // Non-master pixel: pure chaotic gamble across Mat / Brillant / Faille!
+  // Non-master pixel: pure chaotic gamble coherent with weapon type!
   const roll = rng.next();
   if (roll < 0.16) {
     const flaw = rng.pick(FLAWS);
@@ -534,7 +552,8 @@ export function mutatePixelRandomly(
       color: "faille",
     };
   } else if (roll < 0.48) {
-    const bright = rng.pick(BRIGHT_TRAITS);
+    const weaponBrights = getBrightTraitsForWeapon(weapon.silhouetteId);
+    const bright = rng.pick(weaponBrights.length ? weaponBrights : BRIGHT_TRAITS);
     cell.kind = "brillant";
     cell.color = bright.color;
     cell.traitId = bright.id;
@@ -654,13 +673,19 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
     }
   }
 
-  // 3. Passive stat bonuses from Master Nodes
+  // 3. Passive stat bonuses from Master Nodes (including Signature Master Nodes)
   for (const m of activeMasters) {
     if (m.defId === "m_givre_lance") {
       stats.percee += m.corruptedByFaille ? 100 : Math.round(45 * m.powerMultiplier);
     }
+    if (m.defId === "m_sig_blade") {
+      stats.percee += Math.round(30 * m.powerMultiplier);
+    }
     if (m.defId === "m_givre_chrono") {
       stats.speed = Math.round(stats.speed * (1 + 0.18 * m.powerMultiplier));
+    }
+    if (m.defId === "m_sig_orb") {
+      stats.speed = Math.round(stats.speed * (1 + 0.22 * m.powerMultiplier));
     }
     if (m.defId === "m_eclat_egide") {
       stats.interceptionBonus += m.corruptedByFaille ? 35 : 20;

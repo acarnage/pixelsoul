@@ -4,21 +4,23 @@ import { SeededRng } from "./rng";
 export interface SilhouetteTemplate {
   id: WeaponSilhouetteId;
   label: string;
+  archetypeTag: string; // Thematic weapon family shown in UI
   fantasyPrefix: string[];
   grid: string[]; // 16x16 rows using '#' for filled pixel, '.' for empty
-  optionalAccents?: Array<[number, number]>; // clean silhouette-safe procedural pixels
+  optionalAccents?: Array<[number, number]>;
 }
 
 /**
- * 8 radically distinct, unmistakable pixel-art weapon silhouettes,
- * ALL calibrated to our GDD sweet spot (22 to 48 pixels) and guaranteeing
- * at least two non-overlapping 2x2 blocks for our 2 Master Nodes!
+ * 9 radically distinct pixel-art weapon silhouettes with clear thematic identities:
+ * - Agile / Blades: Dague Courbe, Épée Large, Faux Lunaire, Chakram
+ * - Heavy / Martial: Double-Hache, Grand Marteau
+ * - Arcane / Mystic: Bâton Runique, Orbe Runique, Grimoire
  */
 export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
-  // 1. Dague Courbe (~24 px — compact & intense!)
   dagger: {
     id: "dagger",
     label: "Dague Courbe",
+    archetypeTag: "Agile · Lame & Poison",
     fantasyPrefix: ["Épine", "Croc", "Aiguille", "Stilet"],
     grid: [
       "................",
@@ -45,10 +47,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 2. Orbe Runique (~28 px — spherical core + floating orbital arcs, ZERO handle!)
   orb: {
     id: "orb",
     label: "Orbe Runique",
+    archetypeTag: "Mystique · Auras & Tempo",
     fantasyPrefix: ["Cœur", "Sphère", "Astre", "Prisme"],
     grid: [
       "................",
@@ -74,10 +76,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 3. Grimoire (~38 px — open arcane spellbook, ZERO handle!)
   tome: {
     id: "tome",
     label: "Grimoire",
+    archetypeTag: "Occulte · Sorts & Malédictions",
     fantasyPrefix: ["Codex", "Grimoire", "Tome", "Archive"],
     grid: [
       "................",
@@ -104,10 +106,41 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 4. Épée Large (~34 px — bold upright knight broadsword with wide crossguard!)
+  staff: {
+    id: "staff",
+    label: "Bâton Runique",
+    archetypeTag: "Arcanique · Élémentaire & Soutien",
+    fantasyPrefix: ["Sceptre", "Rameau", "Crosse", "Bâton"],
+    grid: [
+      "................",
+      ".....##..##.....",
+      "....########....",
+      "....########....",
+      ".....######.....",
+      "......####......",
+      ".......##.......",
+      ".......##.......",
+      ".......##.......",
+      ".......##.......",
+      ".......##.......",
+      ".......##.......",
+      ".......##.......",
+      "......####......",
+      "................",
+      "................",
+    ],
+    optionalAccents: [
+      [7, 0],
+      [8, 0],
+      [3, 2],
+      [12, 2],
+    ],
+  },
+
   sword: {
     id: "sword",
     label: "Épée Large",
+    archetypeTag: "Chevalier · Lames & Garde",
     fantasyPrefix: ["Lame", "Serment", "Glaive", "Éclat"],
     grid: [
       "................",
@@ -133,10 +166,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 5. Double-Hache (~40 px — wide symmetric twin battle-axe blades!)
   axe: {
     id: "axe",
     label: "Double-Hache",
+    archetypeTag: "Brutale · Fureur & Orage",
     fantasyPrefix: ["Fendoir", "Hache", "Tranche", "Couperet"],
     grid: [
       "................",
@@ -164,10 +197,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 6. Faux Lunaire (~36 px — dramatic giant curved crescent reaper blade!)
   scythe: {
     id: "scythe",
     label: "Faux Lunaire",
+    archetypeTag: "Faucheuse · Exécution & Ombre",
     fantasyPrefix: ["Faucheuse", "Croissant", "Lune", "Sillon"],
     grid: [
       "................",
@@ -193,10 +226,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 7. Chakram (~36 px — hollow bladed ring with cardinal spikes, ZERO handle!)
   chakram: {
     id: "chakram",
     label: "Chakram",
+    archetypeTag: "Agile · Tempo & Ricochet",
     fantasyPrefix: ["Anneau", "Disque", "Couronne", "Roue"],
     grid: [
       "................",
@@ -222,10 +255,10 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
     ],
   },
 
-  // 8. Grand Marteau (~44 px — unmistakable massive T-block warhammer!)
   hammer: {
     id: "hammer",
     label: "Grand Marteau",
+    archetypeTag: "Lourde · Bastion & Tonnerre",
     fantasyPrefix: ["Enclume", "Tonnerre", "Colosse", "Briseur"],
     grid: [
       "................",
@@ -254,19 +287,16 @@ export const SILHOUETTES: Record<WeaponSilhouetteId, SilhouetteTemplate> = {
 
 export const SILHOUETTE_IDS: WeaponSilhouetteId[] = [
   "dagger",
-  "orb",
-  "tome",
   "sword",
   "axe",
+  "hammer",
   "scythe",
   "chakram",
-  "hammer",
+  "staff",
+  "orb",
+  "tome",
 ];
 
-/**
- * Extracts active coordinates from a silhouette and applies ONLY clean,
- * silhouette-respecting seeded flourishes (never distorting the weapon identity!).
- */
 export function buildSilhouetteCoords(
   id: WeaponSilhouetteId,
   rng: SeededRng

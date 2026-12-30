@@ -793,6 +793,7 @@ export function simulateBattle(
     if (hasFlaw(actor, "f_pacifist")) baseDmg *= 0.5;
     if (hasFlaw(actor, "f_stubborn") && target.position === "front") baseDmg *= 1.28;
     if (hasMaster(actor, "m_braise_execution") && target.hp / target.maxHp < 0.5) baseDmg *= 1.45;
+    if (hasMaster(actor, "m_sig_blade") && target.hp / target.maxHp < 0.65) baseDmg *= 1.25;
     if (hasMaster(actor, "m_givre_crystal") && target.atb < 40) baseDmg *= 1.35;
     if (hasBright(actor, "b_givre_froid") && actor.evalHero.stats.speed > target.evalHero.stats.speed) {
       baseDmg *= 1.18;
@@ -852,6 +853,28 @@ export function simulateBattle(
     };
 
     let totalDealt = strikeOnce(baseDmg);
+
+    // SIGNATURE (Marteau/Hache) Foudre du Tonnerre: chain lightning bounce on another enemy!
+    const mjolnir = hasMaster(actor, "m_sig_mjolnir");
+    if (mjolnir && actor.alive) {
+      const otherEnemy = enemies.find((e) => e.alive && e.id !== target.id);
+      if (otherEnemy) {
+        totalDealt += applyDamage(
+          tick,
+          actor,
+          otherEnemy,
+          baseDmg * 0.4 * mjolnir.powerMultiplier,
+          {
+            fxKey: "spark-arc",
+            color: "echo",
+            label: "Foudre du Tonnerre (rebond)",
+            allowCounter: false,
+            suddenDeathMult,
+            suddenDeathHealMult,
+          }
+        );
+      }
+    }
 
     // Lame Dédoublée double strike chance!
     const dbl = hasMaster(actor, "m_echo_double");
@@ -1250,6 +1273,70 @@ export function simulateBattle(
               suddenDeathHealMult,
             });
           }
+        } else if (m.defId === "m_sig_blade") {
+          triggeredUlt = true;
+          const t = pickTarget(actor, enemies, rng);
+          if (t) {
+            if (m.corruptedByFaille) {
+              t.atb = Math.max(0, t.atb - 30);
+              actor.atb = Math.min(100, actor.atb + 30);
+            }
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.55 * mult, {
+              ignoreResist: true,
+              ignoreShield: m.corruptedByFaille,
+              fxKey: "crit-hit",
+              color: "braise",
+              label: `ULTIME SIGNATURE ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_sig_orb") {
+          triggeredUlt = true;
+          const steal = m.corruptedByFaille ? 45 : 30;
+          const shPct = m.corruptedByFaille ? 0.24 : 0.14;
+          for (const e of enemies.filter((x) => x.alive)) {
+            e.atb = Math.max(0, e.atb - steal);
+            applyDamage(tick, actor, e, currentPower(actor, enemies, suddenDeathMult) * 0.72 * mult, {
+              fxKey: "frost-nova",
+              color: "givre",
+              label: `ULTIME SIGNATURE ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+          for (const a of allies.filter((x) => x.alive)) {
+            a.shield += Math.round(a.maxHp * shPct * mult);
+          }
+        } else if (m.defId === "m_sig_grimoire") {
+          triggeredUlt = true;
+          const runeScale = 1 + Math.min(8, actor.actionsTaken) * 0.14;
+          for (const e of enemies.filter((x) => x.alive)) {
+            if (m.corruptedByFaille) e.poison += 1;
+            applyDamage(tick, actor, e, currentPower(actor, enemies, suddenDeathMult) * 0.9 * runeScale * mult, {
+              fxKey: "dark-explosion",
+              color: "venin",
+              label: `ULTIME SIGNATURE ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_sig_mjolnir") {
+          triggeredUlt = true;
+          for (const e of enemies.filter((x) => x.alive)) {
+            if (m.corruptedByFaille) e.atb = Math.max(0, e.atb - 25);
+            applyDamage(tick, actor, e, currentPower(actor, enemies, suddenDeathMult) * 1.15 * mult, {
+              fxKey: "lightning-strike",
+              color: "echo",
+              label: `ULTIME SIGNATURE ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
         }
 
         if (triggeredUlt) {
@@ -1260,6 +1347,12 @@ export function simulateBattle(
           for (const a of allies) {
             if (a.alive && a.id !== actor.id && hasBright(a, "b_eclat_partage")) {
               a.atb = Math.min(100, a.atb + 25);
+            }
+          }
+          // SIGNATURE Singularité Orbitale on enemy team gains +15% ATB!
+          for (const foe of enemies) {
+            if (foe.alive && hasMaster(foe, "m_sig_orb")) {
+              foe.atb = Math.min(100, foe.atb + 15);
             }
           }
         }

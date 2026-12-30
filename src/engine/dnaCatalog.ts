@@ -4,18 +4,40 @@ import type {
   FlawDef,
   MasterNodeDef,
   SynergyDef,
+  WeaponSilhouetteId,
 } from "./types";
 
+// Weapon thematic groupings (for clear, coherent spell pools!)
+const MARTIAL: WeaponSilhouetteId[] = ["sword", "axe", "hammer"];
+const HEAVY: WeaponSilhouetteId[] = ["axe", "hammer"];
+const BLADES: WeaponSilhouetteId[] = ["dagger", "sword", "scythe", "chakram"];
+const AGILE: WeaponSilhouetteId[] = ["dagger", "chakram", "scythe"];
+const ARCANE: WeaponSilhouetteId[] = ["staff", "orb", "tome"];
+const MYSTIC_DARK: WeaponSilhouetteId[] = ["tome", "staff", "orb", "scythe"];
+const ALL_WEAPONS: WeaponSilhouetteId[] = [
+  "dagger",
+  "sword",
+  "axe",
+  "hammer",
+  "scythe",
+  "chakram",
+  "staff",
+  "orb",
+  "tome",
+];
+
 /**
- * 24 Nœuds Maîtres (2x2) — 4 per color family!
- * Every node has a passive identity, an Ultimate trigger, and a Faille-corrupted mutation.
+ * 28 Nœuds Maîtres (2x2) — including 4 Weapon-Exclusive SIGNATURE spells!
+ * Every spell declares coherent `allowedWeapons` so a Hammer throws thunder & shockwaves
+ * (like Thor!), never a wizard's spellbook curse, while Staves/Orbs/Tomes channel pure arcane spells!
  */
 export const MASTER_NODES: MasterNodeDef[] = [
-  // ======================== BRAISE (Rouge — 4) ========================
+  // ======================== BRAISE (Rouge) ========================
   {
     id: "m_braise_fusion",
     name: "Cœur en Fusion",
     color: "braise",
+    allowedWeapons: ["axe", "hammer", "sword", "staff"],
     shortDesc: "Chaque 15% PV perdus : +20% Puissance définitive.",
     ultimateDesc: "ULTIME (3 attaques) : Pilier de Braise sur la cible (+55% dégâts).",
     fxKey: "flame-pillar",
@@ -26,6 +48,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_braise_execution",
     name: "Sentence Ardente",
     color: "braise",
+    allowedWeapons: [...BLADES, "axe"],
     shortDesc: "+45% dégâts sur les cibles sous 50% PV.",
     ultimateDesc: "ULTIME (3 attaques) : Anneau de Feu explosif + Brûlure intense (×2).",
     fxKey: "fire-ring",
@@ -36,6 +59,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_braise_meteor",
     name: "Briseur de Rempart",
     color: "braise",
+    allowedWeapons: [...MARTIAL],
     shortDesc: "Inflige +60% dégâts aux Boucliers ennemis et applique 1 Brûlure.",
     ultimateDesc: "ULTIME (3 attaques) : Fracas Ardent — détruit les boucliers de la cible puis explose.",
     fxKey: "heavy-cleave",
@@ -46,18 +70,32 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_braise_phoenix",
     name: "Cendre de Phénix",
     color: "braise",
+    allowedWeapons: [...ARCANE, "chakram"],
     shortDesc: "1 fois par combat, survit à un coup fatal avec 25% PV + +35% Puissance.",
     ultimateDesc: "ULTIME (3 attaques) : Souffle de Braise en zone qui applique Brûlure.",
     fxKey: "fire-ring",
     corruptedName: "Phénix Instable",
     corruptedDesc: "MUTÉ (Faille) : Renaît à 40% PV + inflige immédiatement une explosion sur tous les ennemis.",
   },
+  {
+    id: "m_sig_blade",
+    name: "Estocade Souveraine",
+    color: "braise",
+    allowedWeapons: ["sword", "dagger", "scythe"],
+    isSignature: true,
+    shortDesc: "SIGNATURE (Lames) : +30% Percée et +25% dégâts sur cibles sous 65% PV.",
+    ultimateDesc: "ULTIME (3 attaques) : Lame Souveraine — frappe critique qui ignore la Résistance !",
+    fxKey: "crit-hit",
+    corruptedName: "Estocade Impitoyable",
+    corruptedDesc: "MUTÉ (Faille) : Ignore Résistance + Boucliers et vole +30% ATB à la cible.",
+  },
 
-  // ======================== GIVRE (Bleu — 4) ========================
+  // ======================== GIVRE (Bleu) ========================
   {
     id: "m_givre_distorsion",
     name: "Distorsion de Givre",
     color: "givre",
+    allowedWeapons: [...ARCANE, "hammer", "chakram"],
     shortDesc: "Chaque attaque retire 12% ATB à la cible.",
     ultimateDesc: "ULTIME (3 attaques) : Nova de Givre — vole 28% ATB à tous les ennemis.",
     fxKey: "frost-nova",
@@ -68,6 +106,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_givre_lance",
     name: "Lance Transperçante",
     color: "givre",
+    allowedWeapons: [...BLADES, "staff"],
     shortDesc: "Ignore 45% de la Couverture de Ligne (Percée).",
     ultimateDesc: "ULTIME (3 attaques) : Éclat de Glace perçant avec +55% dégâts directs.",
     fxKey: "ice-shatter",
@@ -78,6 +117,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_givre_chrono",
     name: "Sablier d'Hiver",
     color: "givre",
+    allowedWeapons: ["orb", "tome", "staff", "chakram"],
     shortDesc: "+18% Vitesse ; chaque fois qu'un ennemi agit, tu gagnes +8% ATB.",
     ultimateDesc: "ULTIME (3 attaques) : Accélération — donne +30% ATB à toute ton équipe.",
     fxKey: "frost-nova",
@@ -88,18 +128,32 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_givre_crystal",
     name: "Prison de Cristal",
     color: "givre",
+    allowedWeapons: [...ARCANE, "scythe"],
     shortDesc: "Les cibles sous 40% ATB subissent +35% dégâts de tes coups.",
     ultimateDesc: "ULTIME (3 attaques) : Lance Cryogénique qui réinitialise l'ATB de la cible à 0% !",
     fxKey: "ice-lance",
     corruptedName: "Zéro Absolu",
     corruptedDesc: "MUTÉ (Faille) : Réinitialise l'ATB de la cible à 0% et +85% dégâts si elle était lente.",
   },
+  {
+    id: "m_sig_orb",
+    name: "Singularité Orbitale",
+    color: "givre",
+    allowedWeapons: ["orb", "chakram"],
+    isSignature: true,
+    shortDesc: "SIGNATURE (Orbe/Chakram) : +22% Vitesse et +15% ATB dès qu'un ennemi lance un Ultime.",
+    ultimateDesc: "ULTIME (3 attaques) : Éclipse — vole 30% ATB en zone et protège l'équipe d'un Bouclier.",
+    fxKey: "frost-nova",
+    corruptedName: "Trou Blanc",
+    corruptedDesc: "MUTÉ (Faille) : Vole 45% ATB en zone + double le Bouclier d'équipe généré.",
+  },
 
-  // ======================== SEVE (Vert — 4) ========================
+  // ======================== SEVE (Vert) ========================
   {
     id: "m_seve_ecorce",
     name: "Écorce Tardive",
     color: "seve",
+    allowedWeapons: ["staff", "orb", "hammer", "sword"],
     shortDesc: "Régénère 7% PV max à chaque action.",
     ultimateDesc: "ULTIME (3 actions) : Floraison — soigne 16% PV à toute l'équipe.",
     fxKey: "healing-bloom",
@@ -110,6 +164,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_seve_ronces",
     name: "Bastion de Ronces",
     color: "seve",
+    allowedWeapons: [...MARTIAL, "staff"],
     shortDesc: "Renvoie 22% des dégâts subis (incluant dégâts interceptés).",
     ultimateDesc: "ULTIME (4 coups reçus) : Tempête d'Épines sur tous les ennemis.",
     fxKey: "thorns",
@@ -120,6 +175,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_seve_colosse",
     name: "Croissance Ancienne",
     color: "seve",
+    allowedWeapons: [...HEAVY, "sword"],
     shortDesc: "À chaque action, gagne +5% PV max définitifs et se soigne du même montant.",
     ultimateDesc: "ULTIME (3 actions) : Chêne Vivant — frappe avec 16% de tes PV max en dégâts !",
     fxKey: "healing-bloom",
@@ -130,6 +186,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_seve_purge",
     name: "Source Purificatrice",
     color: "seve",
+    allowedWeapons: [...ARCANE, "chakram"],
     shortDesc: "Au début de ton tour, retire 1 Poison & 1 Brûlure sur toi et gagne +8% PV.",
     ultimateDesc: "ULTIME (3 actions) : Purge Sylvestre — nettoie tous les malus de l'équipe + soin.",
     fxKey: "heal",
@@ -137,11 +194,12 @@ export const MASTER_NODES: MasterNodeDef[] = [
     corruptedDesc: "MUTÉ (Faille) : Renvoie les malus purgés directement sur l'Avant ennemi !",
   },
 
-  // ======================== ECLAT (Or — 4) ========================
+  // ======================== ECLAT (Or) ========================
   {
     id: "m_eclat_egide",
     name: "Lien d'Égide",
     color: "eclat",
+    allowedWeapons: [...MARTIAL, "orb", "staff"],
     shortDesc: "+20% Interception en Avant + bouclier allié au départ.",
     ultimateDesc: "ULTIME (3 actions) : Égide Divine — bouclier d'équipe massif.",
     fxKey: "divine-shield",
@@ -152,6 +210,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_eclat_halo",
     name: "Couronne Solaire",
     color: "eclat",
+    allowedWeapons: [...ARCANE, "chakram", "sword"],
     shortDesc: "Donne +12% ATB à l'allié le plus lent à chaque action.",
     ultimateDesc: "ULTIME (3 actions) : Éruption Solaire — buff Puissance + frappe sacrée.",
     fxKey: "sunburst",
@@ -162,6 +221,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_eclat_pacte",
     name: "Serment Fraternel",
     color: "eclat",
+    allowedWeapons: [...MARTIAL, "scythe"],
     shortDesc: "Quand un allié meurt, tu gagnes +35% Puissance et +25% Bouclier.",
     ultimateDesc: "ULTIME (3 actions) : Bénédiction — donne +18% Puissance à l'allié le plus offensif + frappe.",
     fxKey: "sunburst",
@@ -172,6 +232,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_eclat_prisme",
     name: "Prisme de Garde",
     color: "eclat",
+    allowedWeapons: ["hammer", "sword", "orb", "tome"],
     shortDesc: "Tant que tu as un Bouclier, tes dégâts et ton Interception augmentent de +25%.",
     ultimateDesc: "ULTIME (3 actions) : Décharge Prismatique — inflige tes Boucliers actuels en dégâts bonus !",
     fxKey: "divine-shield",
@@ -179,11 +240,12 @@ export const MASTER_NODES: MasterNodeDef[] = [
     corruptedDesc: "MUTÉ (Faille) : Inflige 150% de ton Bouclier à TOUS les ennemis sans consommer le bouclier.",
   },
 
-  // ======================== VENIN (Violet — 4) ========================
+  // ======================== VENIN (Violet) ========================
   {
     id: "m_venin_fissure",
     name: "Venin Rampant",
     color: "venin",
+    allowedWeapons: ["dagger", "scythe", "tome", "staff", "chakram"],
     shortDesc: "Chaque coup pose 2 cumuls de Poison durable.",
     ultimateDesc: "ULTIME (3 attaques) : Malédiction — fait détoner tous les Poisons ennemis !",
     fxKey: "curse",
@@ -194,6 +256,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_venin_drain",
     name: "Siphon d'Âme",
     color: "venin",
+    allowedWeapons: [...MYSTIC_DARK, "dagger"],
     shortDesc: "Vole 22% des dégâts infligés en PV.",
     ultimateDesc: "ULTIME (3 attaques) : Drain d'Âme — aspire 16% des PV actuels de la cible.",
     fxKey: "soul-drain",
@@ -204,6 +267,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_venin_malediction",
     name: "Sceau d'Érosion",
     color: "venin",
+    allowedWeapons: ["tome", "staff", "orb", "scythe"],
     shortDesc: "Chaque attaque réduit la Résistance de la cible (cumulable) et pose 1 Poison.",
     ultimateDesc: "ULTIME (3 attaques) : Orbe du Vide — gros dégâts qui doublent si la cible a 3+ Poisons.",
     fxKey: "void-orb",
@@ -214,18 +278,32 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_venin_transfert",
     name: "Calice Maudit",
     color: "venin",
+    allowedWeapons: ["tome", "orb", "staff", "dagger"],
     shortDesc: "Si tu as du Poison ou de la Brûlure, tes attaques les copient sur ta cible !",
     ultimateDesc: "ULTIME (3 attaques) : Transfert Sombre — transfère tous tes malus + explosion d'ombre.",
     fxKey: "dark-explosion",
     corruptedName: "Contagion Pure",
     corruptedDesc: "MUTÉ (Faille) : Copie tes malus sur TOUTE l'équipe adverse et te soigne de 12% PV.",
   },
+  {
+    id: "m_sig_grimoire",
+    name: "Incantation Interdite",
+    color: "venin",
+    allowedWeapons: ["tome", "staff"],
+    isSignature: true,
+    shortDesc: "SIGNATURE (Grimoire/Bâton) : Chaque action grave une Rune (+14% puissance sur tes Ultimes).",
+    ultimateDesc: "ULTIME (3 attaques) : Cataclysme Runique — libère toutes les Runes en explosion de zone !",
+    fxKey: "dark-explosion",
+    corruptedName: "Grimoire Déchaîné",
+    corruptedDesc: "MUTÉ (Faille) : Les Runes ne se consomment jamais et appliquent 1 Poison à chaque décharge.",
+  },
 
-  // ======================== ECHO (Blanc-Argent — 4) ========================
+  // ======================== ECHO (Blanc-Argent / Foudre) ========================
   {
     id: "m_echo_riposte",
     name: "Contre-Écho",
     color: "echo",
+    allowedWeapons: ["hammer", "sword", "axe", "orb", "chakram"],
     shortDesc: "Tous les 3 coups reçus (ou interceptés) : riposte foudroyante.",
     ultimateDesc: "ULTIME (4 coups reçus) : Arc de Foudre sur toute l'équipe adverse !",
     fxKey: "lightning-strike",
@@ -236,6 +314,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_echo_mirage",
     name: "Pas d'Argent",
     color: "echo",
+    allowedWeapons: [...BLADES],
     shortDesc: "22% d'esquive ; chaque esquive donne +25% ATB.",
     ultimateDesc: "ULTIME (3 attaques) : Pluie de Lames qui frappe rapidement (+35% dégâts).",
     fxKey: "dagger-flurry",
@@ -246,6 +325,7 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_echo_double",
     name: "Lame Dédoublée",
     color: "echo",
+    allowedWeapons: ["dagger", "sword", "axe", "chakram", "scythe"],
     shortDesc: "32% de chance de déclencher une seconde attaque immédiate à 60% puissance.",
     ultimateDesc: "ULTIME (3 attaques) : Double Entaille garantie qui touche aussi le voisin derrière.",
     fxKey: "sword-slash",
@@ -256,16 +336,29 @@ export const MASTER_NODES: MasterNodeDef[] = [
     id: "m_echo_mimic",
     name: "Miroir Tactique",
     color: "echo",
+    allowedWeapons: [...ARCANE, "chakram"],
     shortDesc: "Copie 15% de la Puissance de l'adversaire le plus fort du camp ennemi.",
     ultimateDesc: "ULTIME (3 attaques) : Éclair Miroir — frappe l'ennemi avec le plus haut ATB.",
     fxKey: "spark-arc",
     corruptedName: "Miroir Brisé",
     corruptedDesc: "MUTÉ (Faille) : Copie 28% de la Puissance adverse + vole 20% ATB au plus rapide.",
   },
+  {
+    id: "m_sig_mjolnir",
+    name: "Foudre du Tonnerre",
+    color: "echo",
+    allowedWeapons: ["hammer", "axe"],
+    isSignature: true,
+    shortDesc: "SIGNATURE (Marteau/Hache) : Chaque frappe fait rebondir un éclair (40% dégâts) sur un autre ennemi !",
+    ultimateDesc: "ULTIME (3 attaques) : Orage de Titan — foudroie TOUTE l'équipe ennemie (+65% dégâts) !",
+    fxKey: "lightning-strike",
+    corruptedName: "Marteau des Dieux",
+    corruptedDesc: "MUTÉ (Faille) : L'Orage retire 25% ATB à toute l'équipe adverse et étourdit le tempo.",
+  },
 ];
 
 /**
- * 24 Pixels Brillants (1x1) — 4 per color family!
+ * 24 Pixels Brillants (1x1) — each scoped cleanly to coherent weapon silhouettes!
  */
 export const BRIGHT_TRAITS: BrightTraitDef[] = [
   // BRAISE (4)
@@ -273,6 +366,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_braise_etincelle",
     name: "Étincelle Vive",
     color: "braise",
+    allowedWeapons: [...ALL_WEAPONS],
     shortDesc: "Ajoute 1 cumul de Brûlure à chaque attaque.",
     fxKey: "fireball",
   },
@@ -280,6 +374,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_braise_rage",
     name: "Fureur Basse",
     color: "braise",
+    allowedWeapons: [...MARTIAL, "scythe", "dagger"],
     shortDesc: "+25% Puissance tant que tu es sous 60% PV.",
     fxKey: "crit-hit",
   },
@@ -287,6 +382,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_braise_percee",
     name: "Pointe Incandescente",
     color: "braise",
+    allowedWeapons: [...BLADES, "staff"],
     shortDesc: "Percée +25% (traverse mieux la ligne Avant).",
     fxKey: "heavy-cleave",
   },
@@ -294,6 +390,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_braise_ko",
     name: "Ivresse du Bûcher",
     color: "braise",
+    allowedWeapons: ["axe", "scythe", "sword", "tome", "staff"],
     shortDesc: "Quand un ennemi tombe KO, tu gagnes +35% ATB et +15% Puissance.",
     fxKey: "fire-ring",
   },
@@ -303,6 +400,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_givre_haste",
     name: "Élan Glacial",
     color: "givre",
+    allowedWeapons: [...AGILE, ...ARCANE, "sword"],
     shortDesc: "Commence le combat avec +30% d'ATB.",
     fxKey: "ice-lance",
   },
@@ -310,6 +408,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_givre_percee",
     name: "Fissure d'Azimut",
     color: "givre",
+    allowedWeapons: ["dagger", "chakram", "staff", "orb", "tome"],
     shortDesc: "Percée +35% — idéal pour focus le Milieu ou l'Arrière.",
     fxKey: "ice-lance",
   },
@@ -317,6 +416,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_givre_aura",
     name: "Brise Givrée",
     color: "givre",
+    allowedWeapons: [...ARCANE, "hammer", "scythe"],
     shortDesc: "Au départ, retire 15% ATB à toute l'équipe adverse.",
     fxKey: "frost-nova",
   },
@@ -324,6 +424,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_givre_froid",
     name: "Tranchant Rapide",
     color: "givre",
+    allowedWeapons: [...BLADES, "axe"],
     shortDesc: "+16% Vitesse ; si tu es plus rapide que ta cible, +18% dégâts.",
     fxKey: "ice-shatter",
   },
@@ -333,6 +434,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_seve_vital",
     name: "Pousse Tenace",
     color: "seve",
+    allowedWeapons: [...ALL_WEAPONS],
     shortDesc: "+18% PV max et +4% soin au début de chaque action.",
     fxKey: "heal",
   },
@@ -340,6 +442,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_seve_garde",
     name: "Racines d'Ancrage",
     color: "seve",
+    allowedWeapons: [...MARTIAL, "staff", "orb"],
     shortDesc: "+15% Interception en Avant & +10 Résistance.",
     fxKey: "shield-block",
   },
@@ -347,6 +450,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_seve_sursaut",
     name: "Sève d'Urgence",
     color: "seve",
+    allowedWeapons: ["staff", "orb", "tome", "hammer", "sword"],
     shortDesc: "1 fois par combat sous 35% PV : récupère immédiatement +22% PV.",
     fxKey: "healing-bloom",
   },
@@ -354,6 +458,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_seve_antidote",
     name: "Peau d'Écorce",
     color: "seve",
+    allowedWeapons: [...MARTIAL, "staff", "scythe"],
     shortDesc: "Réduit de 40% les dégâts de Poison et Brûlure que tu subis.",
     fxKey: "heal",
   },
@@ -363,6 +468,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_eclat_bouclier",
     name: "Rempart Doré",
     color: "eclat",
+    allowedWeapons: [...MARTIAL, "orb", "staff"],
     shortDesc: "+18% Interception en Avant + Bouclier de départ (14% PV).",
     fxKey: "divine-shield",
   },
@@ -370,6 +476,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_eclat_partage",
     name: "Résonance d'Équipe",
     color: "eclat",
+    allowedWeapons: [...ALL_WEAPONS],
     shortDesc: "Quand un allié lance un Ultime, tu gagnes +25% ATB.",
     fxKey: "sunburst",
   },
@@ -377,6 +484,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_eclat_aura",
     name: "Bannière d'Or",
     color: "eclat",
+    allowedWeapons: ["sword", "hammer", "staff", "orb", "tome"],
     shortDesc: "Au départ, donne +10% Bouclier à l'allié placé en Arrière.",
     fxKey: "divine-shield",
   },
@@ -384,6 +492,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_eclat_soin",
     name: "Rayon Bienveillant",
     color: "eclat",
+    allowedWeapons: [...ARCANE, "chakram"],
     shortDesc: "Toutes les 2 actions, soigne de 8% PV l'allié le plus blessé.",
     fxKey: "heal",
   },
@@ -393,6 +502,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_venin_nuage",
     name: "Spore Corrosive",
     color: "venin",
+    allowedWeapons: ["tome", "staff", "orb", "dagger", "scythe"],
     shortDesc: "Au début du combat, pose 2 Poisons sur le Front ennemi.",
     fxKey: "poison-cloud",
   },
@@ -400,6 +510,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_venin_ombre",
     name: "Morsure d'Ombre",
     color: "venin",
+    allowedWeapons: [...AGILE, "tome"],
     shortDesc: "Percée +30% et +1 Poison si la cible est en Milieu/Arrière.",
     fxKey: "void-orb",
   },
@@ -407,6 +518,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_venin_vamp",
     name: "Croc Sangsue",
     color: "venin",
+    allowedWeapons: ["dagger", "scythe", "axe", "tome", "orb"],
     shortDesc: "Récupère 14% des dégâts infligés en PV.",
     fxKey: "soul-drain",
   },
@@ -414,6 +526,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_venin_toxic",
     name: "Venin Concentré",
     color: "venin",
+    allowedWeapons: ["dagger", "scythe", "tome", "staff", "chakram"],
     shortDesc: "+25% dégâts contre toute cible déjà affectée par Poison ou Brûlure.",
     fxKey: "curse",
   },
@@ -423,6 +536,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_echo_parade",
     name: "Parade d'Acier",
     color: "echo",
+    allowedWeapons: [...MARTIAL, "dagger", "chakram"],
     shortDesc: "Réduit de 25% le premier gros coup reçu chaque cycle.",
     fxKey: "parry",
   },
@@ -430,6 +544,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_echo_arc",
     name: "Arc Réflexe",
     color: "echo",
+    allowedWeapons: ["hammer", "axe", "sword", "orb", "staff"],
     shortDesc: "Quand tu interceptes des dégâts, riposte d'un éclair léger.",
     fxKey: "spark-arc",
   },
@@ -437,6 +552,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_echo_vitesse",
     name: "Cadence Vive",
     color: "echo",
+    allowedWeapons: [...BLADES, "orb"],
     shortDesc: "+14% Vitesse et +12% esquive.",
     fxKey: "sword-slash",
   },
@@ -444,6 +560,7 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     id: "b_echo_momentum",
     name: "Élan Réactif",
     color: "echo",
+    allowedWeapons: [...ALL_WEAPONS],
     shortDesc: "Chaque coup reçu (ou intercepté) te donne +10% ATB.",
     fxKey: "spark-arc",
   },
@@ -541,7 +658,6 @@ export const FLAWS: FlawDef[] = [
 
 /**
  * ALL 15 possible 2-color pairs among our 6 core colors!
- * Every weapon with 2+ revealed special colors unlocks a real emergent Hidden Synergy!
  */
 export const HIDDEN_SYNERGIES: SynergyDef[] = [
   {
@@ -636,9 +752,6 @@ export const HIDDEN_SYNERGIES: SynergyDef[] = [
   },
 ];
 
-/**
- * 24 Compact Catalyst Equipment items (6 per slot) for rich build adaptation!
- */
 export const CATALYST_CATALOG: CatalystItem[] = [
   // ARMORS (6)
   {
@@ -901,6 +1014,18 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     dismantleValue: 15,
   },
 ];
+
+export function getMasterNodesForWeapon(
+  silhouetteId: WeaponSilhouetteId
+): MasterNodeDef[] {
+  return MASTER_NODES.filter((m) => m.allowedWeapons.includes(silhouetteId));
+}
+
+export function getBrightTraitsForWeapon(
+  silhouetteId: WeaponSilhouetteId
+): BrightTraitDef[] {
+  return BRIGHT_TRAITS.filter((b) => b.allowedWeapons.includes(silhouetteId));
+}
 
 export function getMasterDef(id?: string): MasterNodeDef | undefined {
   return MASTER_NODES.find((m) => m.id === id);

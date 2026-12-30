@@ -15,6 +15,7 @@ export type WeaponSilhouetteId =
   | "dagger"
   | "orb"
   | "tome"
+  | "staff"
   | "axe"
   | "sword"
   | "hammer"
@@ -54,6 +55,8 @@ export interface MasterNodeDef {
   id: string;
   name: string;
   color: CoreColorFamily;
+  allowedWeapons: WeaponSilhouetteId[];
+  isSignature?: boolean;
   shortDesc: string;
   ultimateDesc: string;
   fxKey: string;
@@ -65,6 +68,8 @@ export interface BrightTraitDef {
   id: string;
   name: string;
   color: CoreColorFamily;
+  allowedWeapons: WeaponSilhouetteId[];
+  isSignature?: boolean;
   shortDesc: string;
   fxKey: string;
 }

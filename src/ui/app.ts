@@ -540,6 +540,7 @@ export function mountApp(root: HTMLElement): void {
     const w = state.player.weapon;
     const domMeta = COLOR_META[w.dominantColor];
     const secMeta = COLOR_META[w.secondaryColor];
+    const silMeta = SILHOUETTES[w.silhouetteId];
     const matBreakdown = getMatColorBreakdown(w);
     const inspected = getInspectedCell();
     const isPinnedDisplay = Boolean(state.pinnedCellId && !state.hoveredCell);
@@ -553,9 +554,9 @@ export function mountApp(root: HTMLElement): void {
               <span class="badge">${w.silhouetteLabel} · ${w.pixels.length} px (×${w.densityMultiplier})</span>
             </div>
             <div class="subtitle">
+              Famille : <strong>${silMeta.archetypeTag}</strong> · Niv. ${state.player.level}<br/>
               Dominante : <strong style="color:${domMeta.brightHex}">${domMeta.fantasy}</strong> ·
-              Secondaire : <strong style="color:${secMeta.brightHex}">${secMeta.fantasy}</strong> ·
-              Niv. ${state.player.level}
+              Secondaire : <strong style="color:${secMeta.brightHex}">${secMeta.fantasy}</strong>
             </div>
 
             <canvas id="weapon-canvas" class="pixel-canvas"></canvas>
@@ -595,7 +596,7 @@ export function mountApp(root: HTMLElement): void {
                   (sid) =>
                     `<option value="${sid}" ${
                       sid === w.silhouetteId ? "selected" : ""
-                    }>${SILHOUETTES[sid].label}</option>`
+                    }>${SILHOUETTES[sid].label} (${SILHOUETTES[sid].archetypeTag})</option>`
                 ).join("")}
               </select>
               <button class="btn btn-sm" id="btn-reroll-test">Tester une autre Arme</button>
@@ -655,6 +656,11 @@ export function mountApp(root: HTMLElement): void {
                             <div class="trait-head">
                               <span>◆ NŒUD MAÎTRE : ${m.corruptedByFaille ? def.corruptedName : def.name}</span>
                               <span>
+                                ${
+                                  def.isSignature
+                                    ? `<span class="badge badge-gold">★ SIGNATURE</span>`
+                                    : ""
+                                }
                                 ${
                                   m.corruptedByFaille
                                     ? `<span class="badge badge-faille">MUTÉ PAR FAILLE</span>`
