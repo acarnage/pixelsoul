@@ -16,3 +16,6 @@ dist/
 .bash*
 .profile
 .gitconfig
+
+# Auto-cloned project folder
+acarnage/
