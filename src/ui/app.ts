@@ -21,9 +21,12 @@ import type {
 } from "../engine/types";
 import {
   evaluateHero,
+  formatStatsInline,
   generateWeapon,
+  getMatColorBreakdown,
   getRevealCost,
   getRevealablePixelIds,
+  inspectPixelChemistry,
   mutatePixelRandomly,
   revealAllPixels,
   revealPixel,
@@ -66,6 +69,8 @@ interface AppState {
   inventory: CatalystItem[];
   weaponMode: "reveal" | "mutate";
   hoveredCell: PixelCell | null;
+  pinnedCellId: string | null;
+  showLinks: boolean;
 
   // Arena state
   arenaMode: "1v1" | "3v3";
@@ -123,6 +128,8 @@ export function mountApp(root: HTMLElement): void {
     inventory: [CATALYST_CATALOG[8], CATALYST_CATALOG[9], CATALYST_CATALOG[12]],
     weaponMode: "reveal",
     hoveredCell: null,
+    pinnedCellId: null,
+    showLinks: true,
     arenaMode: "3v3",
     arenaSpeed: 1,
     lastBattle: null,
@@ -181,19 +188,35 @@ export function mountApp(root: HTMLElement): void {
     mapCtrl = null;
   };
 
+  const getInspectedCell = (): PixelCell | null => {
+    if (state.hoveredCell) return state.hoveredCell;
+    if (state.pinnedCellId) {
+      return (
+        state.player.weapon.pixels.find((p) => p.id === state.pinnedCellId) ??
+        null
+      );
+    }
+    return null;
+  };
+
   const renderHoverHtml = (cell: PixelCell | null): string => {
     if (!cell) {
       const revealCost = getRevealCost(state.player.weapon);
       return state.weaponMode === "reveal"
-        ? `<div style="color:var(--muted)">Survole un pixel de ton arme. Clique sur un <strong>pixel gris lumineux</strong> (brouillard de guerre) pour l'éveiller contre <strong>${revealCost} Éclats</strong>. Les points dorés (★) s'éveillent via Hauts Faits !</div>`
+        ? `<div style="color:var(--muted)">Survole ou <strong>clique un pixel révélé</strong> pour épingler son analyse et voir ses liens lumineux. Clique un <strong>pixel gris adjacent</strong> pour l'éveiller (${revealCost} Éclats).</div>`
         : `<div style="color:#ff9ce6"><strong>Mode Mutation (Acte 2) :</strong> Clique sur n'importe quel pixel révélé pour dépenser <strong>1 Mutagène</strong> et relancer sa nature de façon <strong>100 % aléatoire sans retour en arrière</strong> !</div>`;
     }
+
+    const pinTag =
+      state.pinnedCellId === cell.id && !state.hoveredCell
+        ? `<span class="badge badge-gold">📌 ÉPINGLÉ</span>`
+        : "";
 
     if (!cell.revealed) {
       const canRev = getRevealablePixelIds(state.player.weapon).has(cell.id);
       const cost = getRevealCost(state.player.weapon);
       const achNote = cell.achievementLabel
-        ? `<div style="color:var(--gold);margin-top:4px">★ Haut Fait caché : « ${cell.achievementLabel} »</div>`
+        ? `<div class="inspect-row feed">★ Haut Fait caché : « ${cell.achievementLabel} » (éveil gratuit)</div>`
         : "";
       return `
         <div><strong>Pixel Dormant (${cell.x}, ${cell.y})</strong></div>
@@ -207,37 +230,106 @@ export function mountApp(root: HTMLElement): void {
     }
 
     const meta = COLOR_META[cell.color];
+    const info = inspectPixelChemistry(state.player.weapon, cell);
+
     if (cell.kind === "master") {
       const m = state.player.weapon.masterNodes.find(
         (x) => x.groupId === cell.masterGroupId
       );
       const def = getMasterDef(cell.traitId);
+      const fedHtml =
+        info.fedBy.length > 0
+          ? `<div class="inspect-row feed">🔗 Nourri par <strong>${info.fedBy.length}</strong> pixel(s) Mat adjacent(s) : ${info.fedBy
+              .map(
+                (f) =>
+                  `<span style="color:${COLOR_META[f.color].brightHex}">${COLOR_META[f.color].fantasy} (${f.bonusLabel})</span>`
+              )
+              .join(", ")} → <strong>×${m?.powerMultiplier ?? 1}</strong></div>`
+          : `<div class="inspect-row auto">Aucun Pixel Mat révélé adjacent pour l'instant (×1.00).</div>`;
+      const corruptHtml =
+        info.corruptedByFlaws.length > 0
+          ? `<div class="inspect-row corrupt">⚡ MUTÉ par Faille adjacente : <strong>${info.corruptedByFlaws
+              .map((f) => f.name)
+              .join(", ")}</strong></div>`
+          : "";
       return `
-        <div><span class="swatch" style="background:${meta.hex}"></span><strong>NŒUD MAÎTRE 2×2 — ${
+        <div class="trait-head">
+          <span><span class="swatch" style="background:${meta.hex}"></span>NŒUD MAÎTRE 2×2 — ${
         m?.corruptedByFaille ? def?.corruptedName : def?.name
-      }</strong> <span class="badge">×${m?.powerMultiplier ?? 1}</span></div>
+      }</span>
+          <span>${pinTag} <span class="badge">×${m?.powerMultiplier ?? 1}</span></span>
+        </div>
         <div>${m?.corruptedByFaille ? def?.corruptedDesc : def?.shortDesc}</div>
         <div style="color:var(--gold);margin-top:2px">${def?.ultimateDesc ?? ""}</div>
+        ${fedHtml}
+        ${corruptHtml}
       `;
     }
+
     if (cell.kind === "brillant") {
+      const b = state.player.weapon.brightTraits.find((x) => x.cellId === cell.id);
       const def = getBrightDef(cell.traitId);
+      const fedHtml =
+        info.fedBy.length > 0
+          ? `<div class="inspect-row feed">🔗 Nourri par <strong>${info.fedBy.length}</strong> pixel(s) Mat ${meta.fantasy} (+12% chacun → <strong>×${b?.powerMultiplier ?? 1}</strong>)</div>`
+          : `<div class="inspect-row auto">Aucun Pixel Mat ${meta.fantasy} adjacent (×1.00).</div>`;
       return `
-        <div><span class="swatch" style="background:${meta.brightHex}"></span><strong>Pixel Brillant — ${def?.name}</strong> (${meta.fantasy})</div>
+        <div class="trait-head">
+          <span><span class="swatch" style="background:${meta.brightHex}"></span>Pixel Brillant — ${def?.name} (${meta.fantasy})</span>
+          ${pinTag}
+        </div>
         <div>${def?.shortDesc ?? ""}</div>
+        ${fedHtml}
       `;
     }
+
     if (cell.kind === "faille") {
       const def = getFlawDef(cell.traitId);
+      const mutHtml =
+        info.corruptsMasters.length > 0
+          ? info.corruptsMasters
+              .map(
+                (cm) =>
+                  `<div class="inspect-row corrupt">⚡ Mute le Nœud Maître adjacent « ${cm.name} » → <strong>« ${cm.corruptedName} »</strong> !</div>`
+              )
+              .join("")
+          : `<div class="inspect-row auto">Faille isolée (ne touche aucun Nœud Maître 2×2 révélé).</div>`;
       return `
-        <div><span class="swatch" style="background:${meta.brightHex}"></span><strong style="color:#ff8be0">FAILLE — ${def?.name}</strong></div>
+        <div class="trait-head">
+          <span><span class="swatch" style="background:${meta.brightHex}"></span><strong style="color:#ff8be0">FAILLE — ${def?.name}</strong></span>
+          ${pinTag}
+        </div>
         <div>${def?.shortDesc ?? ""}</div>
         <div style="color:#9dffb2">${def?.compensationDesc ?? ""}</div>
+        ${mutHtml}
       `;
     }
+
+    // Pixel Mat (Base pixel) — crystal clear stats + feeding links OR autonomous role!
+    const statsText = formatStatsInline(info.ownStats);
+    const feedHtml =
+      info.feeds.length > 0
+        ? info.feeds
+            .map(
+              (f) =>
+                `<div class="inspect-row feed">🔗 Nourrit ${
+                  f.kind === "master" ? "Nœud Maître" : "Pixel Brillant"
+                } <strong style="color:${COLOR_META[f.color].brightHex}">« ${f.name} »</strong> : <strong>${f.bonusLabel}</strong></div>`
+            )
+            .join("")
+        : `<div class="inspect-row auto">◆ <strong>Pixel autonome</strong> : ne touche aucun Nœud/Brillant révélé autour → apporte 100 % de ses stats pures ci-dessus (cible idéale pour une Mutation en Acte 2).</div>`;
+
     return `
-      <div><span class="swatch" style="background:${meta.hex}"></span><strong>Pixel Mat — ${meta.fantasy}</strong> (${meta.name})</div>
-      <div style="color:var(--muted)">Focus : ${meta.statFocus} · Densité ×${state.player.weapon.densityMultiplier}. Nourrit (+15%) les Nœuds/Brillants de même couleur adjacents.</div>
+      <div class="trait-head">
+        <span><span class="swatch" style="background:${meta.hex}"></span>Pixel de Base (Mat) — ${meta.fantasy}</span>
+        <span>${pinTag} ${
+      info.feeds.length > 0
+        ? `<span class="badge badge-gold">🔗 NOURRICIER</span>`
+        : `<span class="badge">◆ AUTONOME</span>`
+    }</span>
+      </div>
+      <div class="inspect-row"><strong>Stats propres de ce pixel :</strong> <span class="mono" style="color:#fff">${statsText}</span> <span style="color:var(--muted)">(densité ×${state.player.weapon.densityMultiplier})</span></div>
+      ${feedHtml}
     `;
   };
 
@@ -448,6 +540,9 @@ export function mountApp(root: HTMLElement): void {
     const w = state.player.weapon;
     const domMeta = COLOR_META[w.dominantColor];
     const secMeta = COLOR_META[w.secondaryColor];
+    const matBreakdown = getMatColorBreakdown(w);
+    const inspected = getInspectedCell();
+    const isPinnedDisplay = Boolean(state.pinnedCellId && !state.hoveredCell);
 
     container.innerHTML = `
       <div class="grid-2">
@@ -465,7 +560,14 @@ export function mountApp(root: HTMLElement): void {
 
             <canvas id="weapon-canvas" class="pixel-canvas"></canvas>
 
-            <div class="btn-row" style="margin-top:12px">
+            <div class="legend-strip">
+              <span class="legend-item"><span class="swatch" style="background:#e8452c;margin:0"></span>Mat = Stats + Nourrit (point doré)</span>
+              <span class="legend-item"><span class="swatch" style="background:#9ee5ff;margin:0"></span>Brillant = Passif</span>
+              <span class="legend-item"><span class="swatch" style="background:#f5be2e;margin:0"></span>2×2 = Nœud Maître</span>
+              <span class="legend-item"><span class="swatch" style="background:#ff3cb8;margin:0"></span>Fissuré = Faille</span>
+            </div>
+
+            <div class="btn-row" style="margin-top:10px">
               <button class="btn ${state.weaponMode === "reveal" ? "btn-primary" : ""}" id="mode-reveal">
                 ✦ Éveiller (${revealCost} Éclats)
               </button>
@@ -474,9 +576,12 @@ export function mountApp(root: HTMLElement): void {
     }>
                 ☣ Muter (1 Mutagène) ${act2 ? "" : "🔒"}
               </button>
+              <button class="btn btn-sm ${state.showLinks ? "btn-gold" : ""}" id="btn-toggle-links" title="Afficher/masquer les circuits de chimie sur l'arme">
+                🔗 Liens ${state.showLinks ? "ON" : "OFF"}
+              </button>
             </div>
 
-            <div class="hover-box" id="weapon-hover">${renderHoverHtml(state.hoveredCell)}</div>
+            <div class="hover-box ${isPinnedDisplay ? "pinned" : ""}" id="weapon-hover">${renderHoverHtml(inspected)}</div>
 
             <div class="btn-row" style="margin-top:10px">
               <button class="btn btn-gold" id="btn-pve">⚔ Combat PvE Rapide (${state.pveLeftToday}/5)</button>
@@ -513,6 +618,30 @@ export function mountApp(root: HTMLElement): void {
               <div class="stat-box"><div class="stat-label">Percée</div><div class="stat-value" style="color:#d49eff">${ev.stats.percee}%</div></div>
             </div>
 
+            <div class="stat-label" style="margin-bottom:6px">
+              Apport détaillé des Pixels de Base (Pixels Mats révélés · densité ×${w.densityMultiplier})
+            </div>
+            <div class="mat-breakdown">
+              ${
+                matBreakdown.length === 0
+                  ? `<div class="subtitle">Aucun Pixel Mat révélé.</div>`
+                  : matBreakdown
+                      .map((mb) => {
+                        const cm = COLOR_META[mb.color];
+                        return `
+                          <div class="mat-chip" style="border-left-color:${cm.hex}">
+                            <div class="mat-chip-head">
+                              <span><span class="swatch" style="background:${cm.hex}"></span>${mb.totalCount}× ${cm.fantasy}</span>
+                              <span class="badge">${mb.feedingCount} 🔗 · ${mb.autonomousCount} ◆</span>
+                            </div>
+                            <div class="mat-chip-stats">${formatStatsInline(mb.stats)}</div>
+                          </div>
+                        `;
+                      })
+                      .join("")
+              }
+            </div>
+
             <div class="trait-list">
               ${
                 ev.activeMasters.length === 0
@@ -531,7 +660,7 @@ export function mountApp(root: HTMLElement): void {
                                     ? `<span class="badge badge-faille">MUTÉ PAR FAILLE</span>`
                                     : ""
                                 }
-                                <span class="badge">Nourri ×${m.powerMultiplier} (${m.fedSameColor} px ${cm.fantasy})</span>
+                                <span class="badge">Nourri ×${m.powerMultiplier} (${m.fedSameColor} ${cm.fantasy}${m.fedCrossColors.length ? ` + ${m.fedCrossColors.length} croisé` : ""})</span>
                               </span>
                             </div>
                             <div>${m.corruptedByFaille ? def.corruptedDesc : def.shortDesc}</div>
@@ -550,7 +679,7 @@ export function mountApp(root: HTMLElement): void {
                     <div class="trait-card" style="border-left-color:${cm.brightHex}">
                       <div class="trait-head">
                         <span>✦ Pixel Brillant : ${def.name}</span>
-                        <span class="badge">${cm.fantasy} · ×${b.powerMultiplier}</span>
+                        <span class="badge">${cm.fantasy} · ×${b.powerMultiplier}${b.fedSameColor > 0 ? ` (${b.fedSameColor} 🔗)` : ""}</span>
                       </div>
                       <div>${def.shortDesc}</div>
                     </div>
@@ -655,12 +784,18 @@ export function mountApp(root: HTMLElement): void {
     weaponCtrl = mountWeaponCanvas(canvas, state.player.weapon, {
       onHoverCell(cell) {
         state.hoveredCell = cell;
-        hoverBox.innerHTML = renderHoverHtml(cell);
+        const shown = getInspectedCell();
+        hoverBox.classList.toggle("pinned", Boolean(state.pinnedCellId && !state.hoveredCell));
+        hoverBox.innerHTML = renderHoverHtml(shown);
       },
       onClickCell(cell) {
         if (state.weaponMode === "reveal") {
           if (cell.revealed) {
-            notify("Ce pixel est déjà éveillé !");
+            // Click on an already revealed pixel pins/unpins its chemistry inspection!
+            state.pinnedCellId = state.pinnedCellId === cell.id ? null : cell.id;
+            weaponCtrl?.setPinnedCell(state.pinnedCellId);
+            hoverBox.classList.toggle("pinned", Boolean(state.pinnedCellId));
+            hoverBox.innerHTML = renderHoverHtml(getInspectedCell());
             return;
           }
           const revealable = getRevealablePixelIds(state.player.weapon);
@@ -675,6 +810,7 @@ export function mountApp(root: HTMLElement): void {
           }
           state.shards -= cost;
           const res = revealPixel(state.player.weapon, cell.id);
+          state.pinnedCellId = cell.id;
           const fxName =
             cell.kind === "master"
               ? "sunburst"
@@ -691,7 +827,6 @@ export function mountApp(root: HTMLElement): void {
             const fdef = getFlawDef(cell.traitId);
             notify(`FAILLE DÉCOUVERTE : ${fdef?.name} !`);
           }
-          // Refresh right panel stats cleanly without resetting fx animation immediately:
           setTimeout(() => render(), 420);
         } else {
           // Act 2 Pure Random Mutation
@@ -714,6 +849,7 @@ export function mountApp(root: HTMLElement): void {
             new SeededRng(Date.now() % 999999)
           );
           if (mut) {
+            state.pinnedCellId = cell.id;
             weaponCtrl?.triggerFxAtCell(cell, "curse", mut.color);
             notify(mut.summary);
             setTimeout(() => render(), 450);
@@ -722,6 +858,8 @@ export function mountApp(root: HTMLElement): void {
       },
     });
     weaponCtrl.setMode(state.weaponMode);
+    weaponCtrl.setPinnedCell(state.pinnedCellId);
+    weaponCtrl.setShowLinks(state.showLinks);
 
     container.querySelector("#mode-reveal")?.addEventListener("click", () => {
       state.weaponMode = "reveal";
@@ -737,6 +875,11 @@ export function mountApp(root: HTMLElement): void {
       weaponCtrl?.setMode("mutate");
       render();
     });
+    container.querySelector("#btn-toggle-links")?.addEventListener("click", () => {
+      state.showLinks = !state.showLinks;
+      weaponCtrl?.setShowLinks(state.showLinks);
+      render();
+    });
     container.querySelector("#btn-pve")?.addEventListener("click", runQuickPve);
     container.querySelector("#btn-reveal-all")?.addEventListener("click", () => {
       revealAllPixels(state.player.weapon);
@@ -749,6 +892,7 @@ export function mountApp(root: HTMLElement): void {
         .value as WeaponSilhouetteId | "";
       const seed = Math.floor(Math.random() * 899999) + 100000;
       state.player.weapon = generateWeapon(seed, sel || undefined);
+      state.pinnedCellId = null;
       state.shards = Math.max(state.shards, 120);
       state.weaponMode = "reveal";
       notify(`Nouvelle Arme-Pixel générée : ${state.player.weapon.name} !`);

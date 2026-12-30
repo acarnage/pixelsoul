@@ -1,40 +1,59 @@
 import type {
   BrightTraitDef,
   CatalystItem,
-  CoreColorFamily,
   FlawDef,
   MasterNodeDef,
   SynergyDef,
 } from "./types";
 
 /**
- * 12 Nœuds Maîtres (2x2) — 2 per color family.
- * Each has a normal effect, an Ultimate trigger, and a Faille-corrupted mutation!
+ * 24 Nœuds Maîtres (2x2) — 4 per color family!
+ * Every node has a passive identity, an Ultimate trigger, and a Faille-corrupted mutation.
  */
 export const MASTER_NODES: MasterNodeDef[] = [
-  // BRAISE (Rouge)
+  // ======================== BRAISE (Rouge — 4) ========================
   {
     id: "m_braise_fusion",
     name: "Cœur en Fusion",
     color: "braise",
     shortDesc: "Chaque 15% PV perdus : +20% Puissance définitive.",
-    ultimateDesc: "ULTIME (3 attaques) : Pilier de Braise sur la cible (+65% dégâts).",
+    ultimateDesc: "ULTIME (3 attaques) : Pilier de Braise sur la cible (+55% dégâts).",
     fxKey: "flame-pillar",
     corruptedName: "Cœur Cataclysmique",
-    corruptedDesc: "MUTÉ (Faille) : +35% Puissance par 15% PV perdus, Ultime frappe TOUTE la ligne.",
+    corruptedDesc: "MUTÉ (Faille) : +35% Puissance par 15% PV perdus, Ultime frappe TOUTE l'équipe ennemie.",
   },
   {
     id: "m_braise_execution",
     name: "Sentence Ardente",
     color: "braise",
     shortDesc: "+45% dégâts sur les cibles sous 50% PV.",
-    ultimateDesc: "ULTIME (3 attaques) : Anneau de Feu explosif + Brûlure intense.",
+    ultimateDesc: "ULTIME (3 attaques) : Anneau de Feu explosif + Brûlure intense (×2).",
     fxKey: "fire-ring",
     corruptedName: "Bûcher Sans Merci",
     corruptedDesc: "MUTÉ (Faille) : Exécute sous 20% PV et gagne +50% ATB au KO.",
   },
+  {
+    id: "m_braise_meteor",
+    name: "Briseur de Rempart",
+    color: "braise",
+    shortDesc: "Inflige +60% dégâts aux Boucliers ennemis et applique 1 Brûlure.",
+    ultimateDesc: "ULTIME (3 attaques) : Fracas Ardent — détruit les boucliers de la cible puis explose.",
+    fxKey: "heavy-cleave",
+    corruptedName: "Fissure Solaire",
+    corruptedDesc: "MUTÉ (Faille) : Détruit les boucliers de TOUS les ennemis et convertit l'excès en Brûlure.",
+  },
+  {
+    id: "m_braise_phoenix",
+    name: "Cendre de Phénix",
+    color: "braise",
+    shortDesc: "1 fois par combat, survit à un coup fatal avec 25% PV + +35% Puissance.",
+    ultimateDesc: "ULTIME (3 attaques) : Souffle de Braise en zone qui applique Brûlure.",
+    fxKey: "fire-ring",
+    corruptedName: "Phénix Instable",
+    corruptedDesc: "MUTÉ (Faille) : Renaît à 40% PV + inflige immédiatement une explosion sur tous les ennemis.",
+  },
 
-  // GIVRE (Bleu)
+  // ======================== GIVRE (Bleu — 4) ========================
   {
     id: "m_givre_distorsion",
     name: "Distorsion de Givre",
@@ -55,8 +74,28 @@ export const MASTER_NODES: MasterNodeDef[] = [
     corruptedName: "Fracture Temporelle",
     corruptedDesc: "MUTÉ (Faille) : Percée 100% + rejoue immédiatement à 45% ATB.",
   },
+  {
+    id: "m_givre_chrono",
+    name: "Sablier d'Hiver",
+    color: "givre",
+    shortDesc: "+18% Vitesse ; chaque fois qu'un ennemi agit, tu gagnes +8% ATB.",
+    ultimateDesc: "ULTIME (3 attaques) : Accélération — donne +30% ATB à toute ton équipe.",
+    fxKey: "frost-nova",
+    corruptedName: "Paradoxe Gelé",
+    corruptedDesc: "MUTÉ (Faille) : Donne +45% ATB à l'équipe et réduit de 20% l'ATB de l'ennemi le plus rapide.",
+  },
+  {
+    id: "m_givre_crystal",
+    name: "Prison de Cristal",
+    color: "givre",
+    shortDesc: "Les cibles sous 40% ATB subissent +35% dégâts de tes coups.",
+    ultimateDesc: "ULTIME (3 attaques) : Lance Cryogénique qui réinitialise l'ATB de la cible à 0% !",
+    fxKey: "ice-lance",
+    corruptedName: "Zéro Absolu",
+    corruptedDesc: "MUTÉ (Faille) : Réinitialise l'ATB de la cible à 0% et +85% dégâts si elle était lente.",
+  },
 
-  // SEVE (Vert)
+  // ======================== SEVE (Vert — 4) ========================
   {
     id: "m_seve_ecorce",
     name: "Écorce Tardive",
@@ -77,8 +116,28 @@ export const MASTER_NODES: MasterNodeDef[] = [
     corruptedName: "Ronces Sanguines",
     corruptedDesc: "MUTÉ (Faille) : Renvoie 40% des dégâts et applique Poison à l'attaquant.",
   },
+  {
+    id: "m_seve_colosse",
+    name: "Croissance Ancienne",
+    color: "seve",
+    shortDesc: "À chaque action, gagne +5% PV max définitifs et se soigne du même montant.",
+    ultimateDesc: "ULTIME (3 actions) : Chêne Vivant — frappe avec 16% de tes PV max en dégâts !",
+    fxKey: "healing-bloom",
+    corruptedName: "Colosse Parasite",
+    corruptedDesc: "MUTÉ (Faille) : Frappe avec 24% de tes PV max et absorbe 10% des PV max adverses.",
+  },
+  {
+    id: "m_seve_purge",
+    name: "Source Purificatrice",
+    color: "seve",
+    shortDesc: "Au début de ton tour, retire 1 Poison & 1 Brûlure sur toi et gagne +8% PV.",
+    ultimateDesc: "ULTIME (3 actions) : Purge Sylvestre — nettoie tous les malus de l'équipe + soin.",
+    fxKey: "heal",
+    corruptedName: "Transmutation Verte",
+    corruptedDesc: "MUTÉ (Faille) : Renvoie les malus purgés directement sur l'Avant ennemi !",
+  },
 
-  // ECLAT (Or)
+  // ======================== ECLAT (Or — 4) ========================
   {
     id: "m_eclat_egide",
     name: "Lien d'Égide",
@@ -99,8 +158,28 @@ export const MASTER_NODES: MasterNodeDef[] = [
     corruptedName: "Zénith Aveuglant",
     corruptedDesc: "MUTÉ (Faille) : Booste +25% ATB à TOUS les alliés et frappe l'Avant ennemi.",
   },
+  {
+    id: "m_eclat_pacte",
+    name: "Serment Fraternel",
+    color: "eclat",
+    shortDesc: "Quand un allié meurt, tu gagnes +35% Puissance et +25% Bouclier.",
+    ultimateDesc: "ULTIME (3 actions) : Bénédiction — donne +18% Puissance à l'allié le plus offensif + frappe.",
+    fxKey: "sunburst",
+    corruptedName: "Serment Vengeur",
+    corruptedDesc: "MUTÉ (Faille) : À la mort d'un allié, tu lances immédiatement une frappe sacrée sur tous les ennemis !",
+  },
+  {
+    id: "m_eclat_prisme",
+    name: "Prisme de Garde",
+    color: "eclat",
+    shortDesc: "Tant que tu as un Bouclier, tes dégâts et ton Interception augmentent de +25%.",
+    ultimateDesc: "ULTIME (3 actions) : Décharge Prismatique — inflige tes Boucliers actuels en dégâts bonus !",
+    fxKey: "divine-shield",
+    corruptedName: "Prisme Fracturé",
+    corruptedDesc: "MUTÉ (Faille) : Inflige 150% de ton Bouclier à TOUS les ennemis sans consommer le bouclier.",
+  },
 
-  // VENIN (Violet)
+  // ======================== VENIN (Violet — 4) ========================
   {
     id: "m_venin_fissure",
     name: "Venin Rampant",
@@ -116,13 +195,33 @@ export const MASTER_NODES: MasterNodeDef[] = [
     name: "Siphon d'Âme",
     color: "venin",
     shortDesc: "Vole 22% des dégâts infligés en PV.",
-    ultimateDesc: "ULTIME (3 attaques) : Drain d'Âme — aspire 14% des PV actuels de la cible.",
+    ultimateDesc: "ULTIME (3 attaques) : Drain d'Âme — aspire 16% des PV actuels de la cible.",
     fxKey: "soul-drain",
     corruptedName: "Vortex Dévoreur",
     corruptedDesc: "MUTÉ (Faille) : Drain en zone 3v3 qui ignore les boucliers ennemis.",
   },
+  {
+    id: "m_venin_malediction",
+    name: "Sceau d'Érosion",
+    color: "venin",
+    shortDesc: "Chaque attaque réduit la Résistance de la cible (cumulable) et pose 1 Poison.",
+    ultimateDesc: "ULTIME (3 attaques) : Orbe du Vide — gros dégâts qui doublent si la cible a 3+ Poisons.",
+    fxKey: "void-orb",
+    corruptedName: "Abîme Corrosif",
+    corruptedDesc: "MUTÉ (Faille) : Ignore 100% de la Résistance adverse sur l'Ultime et pose 3 Poisons en zone.",
+  },
+  {
+    id: "m_venin_transfert",
+    name: "Calice Maudit",
+    color: "venin",
+    shortDesc: "Si tu as du Poison ou de la Brûlure, tes attaques les copient sur ta cible !",
+    ultimateDesc: "ULTIME (3 attaques) : Transfert Sombre — transfère tous tes malus + explosion d'ombre.",
+    fxKey: "dark-explosion",
+    corruptedName: "Contagion Pure",
+    corruptedDesc: "MUTÉ (Faille) : Copie tes malus sur TOUTE l'équipe adverse et te soigne de 12% PV.",
+  },
 
-  // ECHO (Blanc-Argent)
+  // ======================== ECHO (Blanc-Argent — 4) ========================
   {
     id: "m_echo_riposte",
     name: "Contre-Écho",
@@ -138,18 +237,38 @@ export const MASTER_NODES: MasterNodeDef[] = [
     name: "Pas d'Argent",
     color: "echo",
     shortDesc: "22% d'esquive ; chaque esquive donne +25% ATB.",
-    ultimateDesc: "ULTIME (3 attaques) : Pluie de Lames qui frappe 3 fois rapidement.",
+    ultimateDesc: "ULTIME (3 attaques) : Pluie de Lames qui frappe rapidement (+35% dégâts).",
     fxKey: "dagger-flurry",
     corruptedName: "Reflet Parfait",
     corruptedDesc: "MUTÉ (Faille) : 34% d'esquive + chaque esquive contre-attaque gratuitement.",
   },
+  {
+    id: "m_echo_double",
+    name: "Lame Dédoublée",
+    color: "echo",
+    shortDesc: "32% de chance de déclencher une seconde attaque immédiate à 60% puissance.",
+    ultimateDesc: "ULTIME (3 attaques) : Double Entaille garantie qui touche aussi le voisin derrière.",
+    fxKey: "sword-slash",
+    corruptedName: "Tempête de Reflets",
+    corruptedDesc: "MUTÉ (Faille) : 50% chance de double coup + chaque double coup donne +15% ATB.",
+  },
+  {
+    id: "m_echo_mimic",
+    name: "Miroir Tactique",
+    color: "echo",
+    shortDesc: "Copie 15% de la Puissance de l'adversaire le plus fort du camp ennemi.",
+    ultimateDesc: "ULTIME (3 attaques) : Éclair Miroir — frappe l'ennemi avec le plus haut ATB.",
+    fxKey: "spark-arc",
+    corruptedName: "Miroir Brisé",
+    corruptedDesc: "MUTÉ (Faille) : Copie 28% de la Puissance adverse + vole 20% ATB au plus rapide.",
+  },
 ];
 
 /**
- * 15 Pixels Brillants (1x1) — secondary automatic triggers & tactical modifiers
- * including dedicated Interception+ and Percée pixels!
+ * 24 Pixels Brillants (1x1) — 4 per color family!
  */
 export const BRIGHT_TRAITS: BrightTraitDef[] = [
+  // BRAISE (4)
   {
     id: "b_braise_etincelle",
     name: "Étincelle Vive",
@@ -172,6 +291,15 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     fxKey: "heavy-cleave",
   },
   {
+    id: "b_braise_ko",
+    name: "Ivresse du Bûcher",
+    color: "braise",
+    shortDesc: "Quand un ennemi tombe KO, tu gagnes +35% ATB et +15% Puissance.",
+    fxKey: "fire-ring",
+  },
+
+  // GIVRE (4)
+  {
     id: "b_givre_haste",
     name: "Élan Glacial",
     color: "givre",
@@ -185,6 +313,22 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     shortDesc: "Percée +35% — idéal pour focus le Milieu ou l'Arrière.",
     fxKey: "ice-lance",
   },
+  {
+    id: "b_givre_aura",
+    name: "Brise Givrée",
+    color: "givre",
+    shortDesc: "Au départ, retire 15% ATB à toute l'équipe adverse.",
+    fxKey: "frost-nova",
+  },
+  {
+    id: "b_givre_froid",
+    name: "Tranchant Rapide",
+    color: "givre",
+    shortDesc: "+16% Vitesse ; si tu es plus rapide que ta cible, +18% dégâts.",
+    fxKey: "ice-shatter",
+  },
+
+  // SEVE (4)
   {
     id: "b_seve_vital",
     name: "Pousse Tenace",
@@ -200,10 +344,26 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     fxKey: "shield-block",
   },
   {
+    id: "b_seve_sursaut",
+    name: "Sève d'Urgence",
+    color: "seve",
+    shortDesc: "1 fois par combat sous 35% PV : récupère immédiatement +22% PV.",
+    fxKey: "healing-bloom",
+  },
+  {
+    id: "b_seve_antidote",
+    name: "Peau d'Écorce",
+    color: "seve",
+    shortDesc: "Réduit de 40% les dégâts de Poison et Brûlure que tu subis.",
+    fxKey: "heal",
+  },
+
+  // ECLAT (4)
+  {
     id: "b_eclat_bouclier",
     name: "Rempart Doré",
     color: "eclat",
-    shortDesc: "+18% Interception en Avant + Bouclier de départ.",
+    shortDesc: "+18% Interception en Avant + Bouclier de départ (14% PV).",
     fxKey: "divine-shield",
   },
   {
@@ -213,6 +373,22 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     shortDesc: "Quand un allié lance un Ultime, tu gagnes +25% ATB.",
     fxKey: "sunburst",
   },
+  {
+    id: "b_eclat_aura",
+    name: "Bannière d'Or",
+    color: "eclat",
+    shortDesc: "Au départ, donne +10% Bouclier à l'allié placé en Arrière.",
+    fxKey: "divine-shield",
+  },
+  {
+    id: "b_eclat_soin",
+    name: "Rayon Bienveillant",
+    color: "eclat",
+    shortDesc: "Toutes les 2 actions, soigne de 8% PV l'allié le plus blessé.",
+    fxKey: "heal",
+  },
+
+  // VENIN (4)
   {
     id: "b_venin_nuage",
     name: "Spore Corrosive",
@@ -227,6 +403,22 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     shortDesc: "Percée +30% et +1 Poison si la cible est en Milieu/Arrière.",
     fxKey: "void-orb",
   },
+  {
+    id: "b_venin_vamp",
+    name: "Croc Sangsue",
+    color: "venin",
+    shortDesc: "Récupère 14% des dégâts infligés en PV.",
+    fxKey: "soul-drain",
+  },
+  {
+    id: "b_venin_toxic",
+    name: "Venin Concentré",
+    color: "venin",
+    shortDesc: "+25% dégâts contre toute cible déjà affectée par Poison ou Brûlure.",
+    fxKey: "curse",
+  },
+
+  // ECHO (4)
   {
     id: "b_echo_parade",
     name: "Parade d'Acier",
@@ -248,10 +440,17 @@ export const BRIGHT_TRAITS: BrightTraitDef[] = [
     shortDesc: "+14% Vitesse et +12% esquive.",
     fxKey: "sword-slash",
   },
+  {
+    id: "b_echo_momentum",
+    name: "Élan Réactif",
+    color: "echo",
+    shortDesc: "Chaque coup reçu (ou intercepté) te donne +10% ATB.",
+    fxKey: "spark-arc",
+  },
 ];
 
 /**
- * 8 Failles (Noir Fissuré) — assumed structural flaws with dramatic identity!
+ * 14 Failles (Noir Fissuré) — dramatic, fun, build-defining constraints!
  */
 export const FLAWS: FlawDef[] = [
   {
@@ -302,24 +501,54 @@ export const FLAWS: FlawDef[] = [
     shortDesc: "Commence le combat avec 2 cumuls de Poison sur toi.",
     compensationDesc: "Mais +18% Puissance et +25% ATB initial.",
   },
+  {
+    id: "f_mercy",
+    name: "Serment de Clémence",
+    shortDesc: "Tes attaques directes ne peuvent pas tuer (laissent la cible à 1 PV).",
+    compensationDesc: "Mais +42% Puissance brute (idéal en duo avec un finisseur ou du Poison !).",
+  },
+  {
+    id: "f_chaos_aim",
+    name: "Visée Chaotique",
+    shortDesc: "Cible un ennemi vivant au hasard (ignore la Couverture !).",
+    compensationDesc: "Mais +28% Puissance et +15% Percée.",
+  },
+  {
+    id: "f_heavy_ult",
+    name: "Contrecoup d'Ultime",
+    shortDesc: "Perd 25% ATB après avoir lancé un Ultime.",
+    compensationDesc: "Mais tes Ultimes sont +45% plus puissants !",
+  },
+  {
+    id: "f_no_dodge",
+    name: "Pieds de Plomb",
+    shortDesc: "Impossible d'esquiver aucune attaque.",
+    compensationDesc: "Mais chaque coup encaissé te donne +14% ATB et +12 Résistance.",
+  },
+  {
+    id: "f_late_bloomer",
+    name: "Sommeil Profond",
+    shortDesc: "Commence le combat à -35% ATB (démarre très tard).",
+    compensationDesc: "Mais +38% PV max et démarre avec un Bouclier de 22% PV !",
+  },
+  {
+    id: "f_blood_pact",
+    name: "Pacte Sanguin",
+    shortDesc: "Démarre le combat à 75% de tes PV max.",
+    compensationDesc: "Mais +32% Puissance dès la seconde 0 (active les seuils low-HP !).",
+  },
 ];
 
 /**
- * Hidden emergent synergies between color pairs discovered when both colors
- * have revealed Master Nodes or Bright Pixels!
+ * ALL 15 possible 2-color pairs among our 6 core colors!
+ * Every weapon with 2+ revealed special colors unlocks a real emergent Hidden Synergy!
  */
 export const HIDDEN_SYNERGIES: SynergyDef[] = [
   {
-    id: "syn_seve_venin",
-    name: "Alchimie Symbiotique",
-    colors: ["seve", "venin"],
-    desc: "Chaque tick de Poison sur un ennemi te soigne de 4% PV max.",
-  },
-  {
-    id: "syn_givre_echo",
-    name: "Miroir Chronique",
-    colors: ["givre", "echo"],
-    desc: "Chaque esquive ou riposte vole 12% d'ATB à l'ennemi.",
+    id: "syn_braise_givre",
+    name: "Choc Thermique",
+    colors: ["braise", "givre"],
+    desc: "Tes attaques sur un ennemi brûlé lui retirent 15% ATB supplémentaires.",
   },
   {
     id: "syn_braise_seve",
@@ -328,31 +557,90 @@ export const HIDDEN_SYNERGIES: SynergyDef[] = [
     desc: "Tant que tu es sous 65% PV, tes soins et dégâts augmentent de +20%.",
   },
   {
-    id: "syn_eclat_echo",
-    name: "Paratonnerre Sacré",
-    colors: ["eclat", "echo"],
-    desc: "Les dégâts que tu interceptes chargent tes contre-attaques deux fois plus vite.",
-  },
-  {
-    id: "syn_givre_venin",
-    name: "Gel Nécrotique",
-    colors: ["givre", "venin"],
-    desc: "Les ennemis empoisonnés subissent +20% de réduction d'ATB.",
-  },
-  {
     id: "syn_braise_eclat",
     name: "Croisade Solaire",
     colors: ["braise", "eclat"],
     desc: "Tes Ultimes donnent +12% Puissance à toute ton équipe jusqu'à la fin du combat.",
   },
+  {
+    id: "syn_braise_venin",
+    name: "Flamme Toxique",
+    colors: ["braise", "venin"],
+    desc: "Chaque cumul de Brûlure posé ajoute 1 Poison si la cible était déjà empoisonnée.",
+  },
+  {
+    id: "syn_braise_echo",
+    name: "Étincelle de Riposte",
+    colors: ["braise", "echo"],
+    desc: "Chaque contre-attaque ou esquive augmente ta Puissance de +8% pour le combat.",
+  },
+  {
+    id: "syn_givre_seve",
+    name: "Hiver Éternel",
+    colors: ["givre", "seve"],
+    desc: "Quand tu te soignes, tu gagnes +10% ATB.",
+  },
+  {
+    id: "syn_givre_eclat",
+    name: "Cadence Dorée",
+    colors: ["givre", "eclat"],
+    desc: "Au début du combat, toute ton équipe commence avec +15% ATB.",
+  },
+  {
+    id: "syn_givre_venin",
+    name: "Gel Nécrotique",
+    colors: ["givre", "venin"],
+    desc: "Les ennemis empoisonnés subissent +25% de réduction d'ATB.",
+  },
+  {
+    id: "syn_givre_echo",
+    name: "Miroir Chronique",
+    colors: ["givre", "echo"],
+    desc: "Chaque esquive ou riposte vole 12% d'ATB à l'ennemi.",
+  },
+  {
+    id: "syn_seve_eclat",
+    name: "Sanctuaire Vivant",
+    colors: ["seve", "eclat"],
+    desc: "Tes soins créent un bonus de Bouclier égal à 35% du soin appliqué.",
+  },
+  {
+    id: "syn_seve_venin",
+    name: "Alchimie Symbiotique",
+    colors: ["seve", "venin"],
+    desc: "Chaque tick de Poison sur un ennemi te soigne de 4% PV max.",
+  },
+  {
+    id: "syn_seve_echo",
+    name: "Écorce Réactive",
+    colors: ["seve", "echo"],
+    desc: "Quand tu esquives ou pares, tu régénères 6% de tes PV max.",
+  },
+  {
+    id: "syn_eclat_venin",
+    name: "Jugement Sombre",
+    colors: ["eclat", "venin"],
+    desc: "Les ennemis empoisonnés infligent -15% dégâts à tes alliés.",
+  },
+  {
+    id: "syn_eclat_echo",
+    name: "Paratonnerre Sacré",
+    colors: ["eclat", "echo"],
+    desc: "Les dégâts que tu interceptes chargent tes contre-attaques 2× plus vite.",
+  },
+  {
+    id: "syn_venin_echo",
+    name: "Ombre Furtive",
+    colors: ["venin", "echo"],
+    desc: "Tes ripostes et esquives appliquent 1 cumul de Poison à l'attaquant.",
+  },
 ];
 
 /**
- * Compact Catalyst Equipment (4 slots max: armor, boots, relic1, relic2).
- * Built specifically to let players ADAPT to their fixed Pixel-Weapon DNA!
+ * 24 Compact Catalyst Equipment items (6 per slot) for rich build adaptation!
  */
 export const CATALYST_CATALOG: CatalystItem[] = [
-  // ARMORS
+  // ARMORS (6)
   {
     id: "arm_bastion",
     name: "Cuirasse de Garde",
@@ -369,7 +657,7 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     slot: "armor",
     colorAffinity: "venin",
     rarity: "Épique",
-    desc: "+90 PV · Tu commences empoisonné (2), mais +22% Puissance.",
+    desc: "+90 PV · Tu commences empoisonné (2), mais +16 Puissance & +15% dégâts.",
     stats: { hp: 90, power: 16 },
     specialTag: "start_poisoned",
     dismantleValue: 25,
@@ -396,8 +684,28 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     specialTag: "start_shield",
     dismantleValue: 15,
   },
+  {
+    id: "arm_emberplate",
+    name: "Cotte de Cendre",
+    slot: "armor",
+    colorAffinity: "braise",
+    rarity: "Épique",
+    desc: "+120 PV · +20 Puissance · -6 Résistance.",
+    stats: { hp: 120, power: 20, resist: -6 },
+    dismantleValue: 25,
+  },
+  {
+    id: "arm_frostweave",
+    name: "Tunique de Givre",
+    slot: "armor",
+    colorAffinity: "givre",
+    rarity: "Rare",
+    desc: "+100 PV · +12 Vitesse · +10% Percée.",
+    stats: { hp: 100, speed: 12, percee: 10 },
+    dismantleValue: 15,
+  },
 
-  // BOOTS / ACCESSORY
+  // BOOTS / ACCESSORY (6)
   {
     id: "boot_frost",
     name: "Bottes de Givre",
@@ -414,7 +722,7 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     slot: "boots",
     colorAffinity: "seve",
     rarity: "Épique",
-    desc: "-14 Vitesse volontaire, mais +220 PV & +22 Résistance !",
+    desc: "-14 Vitesse volontaire, mais +220 PV & +22 Résistance & +10% Interception !",
     stats: { speed: -14, hp: 220, resist: 22, interceptionBonus: 10 },
     specialTag: "slow_tank",
     dismantleValue: 25,
@@ -440,8 +748,28 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     specialTag: "ally_hit_atb",
     dismantleValue: 25,
   },
+  {
+    id: "boot_shadow",
+    name: "Bottes d'Ombre",
+    slot: "boots",
+    colorAffinity: "venin",
+    rarity: "Rare",
+    desc: "+10 Vitesse · +28% Percée.",
+    stats: { speed: 10, percee: 28 },
+    dismantleValue: 15,
+  },
+  {
+    id: "boot_mercury",
+    name: "Grèves de Mercure",
+    slot: "boots",
+    colorAffinity: "echo",
+    rarity: "Épique",
+    desc: "+22 Vitesse · +8 Résistance.",
+    stats: { speed: 22, resist: 8 },
+    dismantleValue: 25,
+  },
 
-  // RELIC 1
+  // RELIC 1 (6)
   {
     id: "rel1_sniper",
     name: "Lentille de Percée",
@@ -486,8 +814,29 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     specialTag: "crit_surge",
     dismantleValue: 15,
   },
+  {
+    id: "rel1_banner",
+    name: "Talisman de Ligne",
+    slot: "relic1",
+    colorAffinity: "eclat",
+    rarity: "Rare",
+    desc: "+15% Interception · Démarre avec un Bouclier (14% PV).",
+    stats: { interceptionBonus: 15, hp: 80 },
+    specialTag: "start_shield",
+    dismantleValue: 15,
+  },
+  {
+    id: "rel1_fang",
+    name: "Dent de Basilic",
+    slot: "relic1",
+    colorAffinity: "venin",
+    rarity: "Rare",
+    desc: "+15 Puissance · +15% Percée · +6 Vitesse.",
+    stats: { power: 15, percee: 15, speed: 6 },
+    dismantleValue: 15,
+  },
 
-  // RELIC 2
+  // RELIC 2 (6)
   {
     id: "rel2_aegis",
     name: "Médaillon d'Égide",
@@ -514,7 +863,7 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     slot: "relic2",
     colorAffinity: "echo",
     rarity: "Épique",
-    desc: "+12 Vitesse · +12 Résistance · Déclenche +10% ATB quand un allié est frappé.",
+    desc: "+12 Vitesse · +12 Résistance · +10% ATB quand un allié est frappé.",
     stats: { speed: 12, resist: 12 },
     specialTag: "ally_hit_atb",
     dismantleValue: 25,
@@ -528,6 +877,28 @@ export const CATALYST_CATALOG: CatalystItem[] = [
     desc: "+180 PV · +8 Résistance.",
     stats: { hp: 180, resist: 8 },
     dismantleValue: 10,
+  },
+  {
+    id: "rel2_pyre",
+    name: "Braises d'Orage",
+    slot: "relic2",
+    colorAffinity: "braise",
+    rarity: "Épique",
+    desc: "+22 Puissance · +8 Vitesse · Chaque 3e attaque +25% dégâts.",
+    stats: { power: 22, speed: 8 },
+    specialTag: "crit_surge",
+    dismantleValue: 25,
+  },
+  {
+    id: "rel2_prism",
+    name: "Prisme d'Épines",
+    slot: "relic2",
+    colorAffinity: "seve",
+    rarity: "Rare",
+    desc: "+110 PV · +10 Résistance · Renvoie 15% des dégâts subis.",
+    stats: { hp: 110, resist: 10 },
+    specialTag: "thorns_counter",
+    dismantleValue: 15,
   },
 ];
 

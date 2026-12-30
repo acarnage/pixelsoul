@@ -1,6 +1,9 @@
 import { COLOR_META } from "../engine/palette";
 import type { ColorFamily, PixelCell, WeaponDna } from "../engine/types";
-import { getRevealablePixelIds } from "../engine/weaponGen";
+import {
+  getAllChemistryLinks,
+  getRevealablePixelIds,
+} from "../engine/weaponGen";
 import { PixelFxLayer } from "./fxBridge";
 
 /**
@@ -52,13 +55,18 @@ export function drawMiniWeaponSprite(
 export interface WeaponCanvasController {
   setWeapon(weapon: WeaponDna): void;
   setMode(mode: "reveal" | "mutate"): void;
+  setPinnedCell(cellId: string | null): void;
+  setShowLinks(show: boolean): void;
   triggerFxAtCell(cell: PixelCell, fxKey: string, color?: ColorFamily): void;
   destroy(): void;
 }
 
 /**
- * Interactive 16x16 Pixel-Weapon forge canvas with Fog-of-War hover,
- * glowing 2x2 Master Nodes, glitching Failles, and real patch-gg/pixelfx bursts!
+ * Interactive 16x16 Pixel-Weapon forge canvas with:
+ * - Fog-of-War hover highlights
+ * - Live Chemistry Links (showing exactly which Pixels Mats feed which Master Nodes / Brights, and Faille mutations!)
+ * - Click-to-pin inspection + animated energy pulse conduits
+ * - Real patch-gg/pixelfx reveal & mutation bursts
  */
 export function mountWeaponCanvas(
   canvas: HTMLCanvasElement,
@@ -79,6 +87,8 @@ export function mountWeaponCanvas(
   let weapon = initialWeapon;
   let mode: "reveal" | "mutate" = "reveal";
   let hoveredId: string | null = null;
+  let pinnedId: string | null = null;
+  let showLinks = true;
   let rafId = 0;
   let lastTime = performance.now();
 
@@ -151,6 +161,38 @@ export function mountWeaponCanvas(
     }
 
     const revealableIds = getRevealablePixelIds(weapon);
+    const allLinks = getAllChemistryLinks(weapon);
+    const feedingCellIds = new Set(
+      allLinks.filter((l) => l.kind !== "corrupt").map((l) => l.fromCellId)
+    );
+
+    // Determine currently focused cell (hovered takes precedence over pinned)
+    const activeCellId = hoveredId ?? pinnedId;
+    const activeCell = activeCellId
+      ? weapon.pixels.find((p) => p.id === activeCellId) ?? null
+      : null;
+
+    // Group IDs that count as "the active focus" (all 4 cells if Master Node!)
+    const activeFocusSet = new Set<string>();
+    if (activeCell) {
+      if (activeCell.kind === "master" && activeCell.masterGroupId) {
+        weapon.pixels
+          .filter((p) => p.masterGroupId === activeCell.masterGroupId)
+          .forEach((p) => activeFocusSet.add(p.id));
+      } else {
+        activeFocusSet.add(activeCell.id);
+      }
+    }
+
+    // Highlighted partner cells connected to the active focused pixel!
+    const partnerHighlightIds = new Set<string>();
+    const focusedLinks = allLinks.filter((l) => {
+      const touchesFrom = activeFocusSet.has(l.fromCellId);
+      const touchesTo = l.toCellIds.some((id) => activeFocusSet.has(id));
+      if (touchesFrom) l.toCellIds.forEach((id) => partnerHighlightIds.add(id));
+      if (touchesTo) partnerHighlightIds.add(l.fromCellId);
+      return touchesFrom || touchesTo;
+    });
 
     // Draw dark silhouette outline shadow behind weapon
     ctx.fillStyle = "rgba(0,0,0,0.75)";
@@ -163,18 +205,17 @@ export function mountWeaponCanvas(
       const px = cell.x * CELL;
       const py = cell.y * CELL;
       const isHovered = cell.id === hoveredId;
+      const isPinned = cell.id === pinnedId;
+      const isPartner = partnerHighlightIds.has(cell.id);
 
       if (!cell.revealed) {
         const isRevealable = revealableIds.has(cell.id);
-        // Dormant stone grey pixel
         ctx.fillStyle = isRevealable ? "#474f63" : "#2c3140";
         ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
-        // Top-left bevel
         ctx.fillStyle = isRevealable ? "#65708a" : "#3b4254";
         ctx.fillRect(px + 1, py + 1, CELL - 2, 3);
         ctx.fillRect(px + 1, py + 1, 3, CELL - 2);
 
-        // Breathing Fog-of-War highlight on adjacent revealable pixels
         if (isRevealable && mode === "reveal") {
           const pulse = 0.4 + 0.5 * Math.sin(t * 4.5 + cell.x + cell.y);
           ctx.strokeStyle = isHovered
@@ -184,7 +225,6 @@ export function mountWeaponCanvas(
           ctx.strokeRect(px + 2, py + 2, CELL - 4, CELL - 4);
         }
 
-        // Achievement pip marker!
         if (cell.achievementId) {
           ctx.fillStyle = "#ffd95e";
           ctx.fillRect(px + CELL / 2 - 2, py + CELL / 2 - 2, 4, 4);
@@ -192,11 +232,9 @@ export function mountWeaponCanvas(
         continue;
       }
 
-      // Revealed Pixel!
       const meta = COLOR_META[cell.color];
 
       if (cell.kind === "faille") {
-        // Cracked Glitching Obsidian Faille
         ctx.fillStyle = "#160d20";
         ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
         const flicker = Math.sin(t * 10 + cell.x * 5 + cell.y * 3) > 0;
@@ -210,13 +248,11 @@ export function mountWeaponCanvas(
         ctx.lineTo(px + 14, py + 16);
         ctx.stroke();
       } else if (cell.kind === "master") {
-        // 2x2 Master Node cell (unified glow rendered after loop too)
         ctx.fillStyle = meta.hex;
         ctx.fillRect(px, py, CELL, CELL);
         ctx.fillStyle = meta.brightHex;
         ctx.fillRect(px + 3, py + 3, CELL - 6, CELL - 6);
       } else if (cell.kind === "brillant") {
-        // Sparkling Bright 1x1 Pixel
         ctx.save();
         ctx.shadowColor = meta.brightHex;
         ctx.shadowBlur = 10;
@@ -224,7 +260,6 @@ export function mountWeaponCanvas(
         ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
         ctx.restore();
 
-        // Animated pixel cross-glint
         const glint = 0.5 + 0.5 * Math.sin(t * 6.5 + cell.x * 2 + cell.y);
         ctx.fillStyle = glint > 0.45 ? "#ffffff" : meta.brightHex;
         ctx.fillRect(px + CELL / 2 - 2, py + 4, 4, CELL - 8);
@@ -233,7 +268,6 @@ export function mountWeaponCanvas(
         // Pixel Mat (1x1)
         ctx.fillStyle = meta.hex;
         ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
-        // Subtle pixel art bevel
         ctx.fillStyle = meta.brightHex;
         ctx.globalAlpha = 0.35;
         ctx.fillRect(px + 1, py + 1, CELL - 2, 3);
@@ -241,28 +275,39 @@ export function mountWeaponCanvas(
         ctx.globalAlpha = 0.55;
         ctx.fillRect(px + 1, py + CELL - 4, CELL - 2, 3);
         ctx.globalAlpha = 1;
+
+        // Subtle golden pip in top-right corner if THIS Pixel Mat is actively feeding a special!
+        if (showLinks && feedingCellIds.has(cell.id)) {
+          ctx.fillStyle = "#fff5b8";
+          ctx.fillRect(px + CELL - 5, py + 2, 3, 3);
+        }
       }
 
-      // Heart marker
       if (cell.isHeart) {
-        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.strokeStyle = "rgba(255,255,255,0.6)";
         ctx.lineWidth = 1;
         ctx.strokeRect(px + 4, py + 4, CELL - 8, CELL - 8);
       }
 
-      // Mutation mode hover target
+      // Partner highlight ring when hovering/pinning a connected pixel!
+      if (isPartner) {
+        ctx.strokeStyle = "#ffe066";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1.5, py + 1.5, CELL - 3, CELL - 3);
+      }
+
       if (mode === "mutate" && isHovered) {
         ctx.strokeStyle = "#ff4de1";
         ctx.lineWidth = 2.5;
         ctx.strokeRect(px + 1, py + 1, CELL - 2, CELL - 2);
-      } else if (isHovered) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
+      } else if (isHovered || isPinned) {
+        ctx.strokeStyle = isPinned && !isHovered ? "#ffe066" : "#ffffff";
+        ctx.lineWidth = 2.2;
         ctx.strokeRect(px + 1, py + 1, CELL - 2, CELL - 2);
       }
     }
 
-    // Unified 2x2 Master Node visual crystal frames & pulsing cores!
+    // Unified 2x2 Master Node crystal frames & cores
     for (const m of weapon.masterNodes) {
       if (!m.revealed) continue;
       const meta = COLOR_META[m.color];
@@ -277,7 +322,6 @@ export function mountWeaponCanvas(
       ctx.lineWidth = 2;
       ctx.strokeRect(mx + 2, my + 2, CELL * 2 - 4, CELL * 2 - 4);
 
-      // Diamond pixel core in center of the 2x2 block
       const cx = mx + CELL;
       const cy = my + CELL;
       ctx.fillStyle = "#ffffff";
@@ -286,6 +330,58 @@ export function mountWeaponCanvas(
       ctx.fillRect(cx - 2, cy - 8, 4, 16);
       ctx.fillRect(cx - 8, cy - 2, 16, 4);
       ctx.restore();
+    }
+
+    // --- Live Chemistry Circuit Overlay (Feeding & Faille Mutation Links!) ---
+    if (showLinks || focusedLinks.length > 0) {
+      const drawLink = (
+        l: (typeof allLinks)[number],
+        emphasized: boolean
+      ) => {
+        const x1 = (l.fromX + 0.5) * CELL;
+        const y1 = (l.fromY + 0.5) * CELL;
+        const x2 = (l.toX + 0.5) * CELL;
+        const y2 = (l.toY + 0.5) * CELL;
+
+        ctx.save();
+        const lineColor =
+          l.kind === "corrupt"
+            ? "#ff4ce0"
+            : l.kind === "feed_same"
+            ? "#ffe87a"
+            : "#7cdbff";
+
+        ctx.strokeStyle = lineColor;
+        ctx.globalAlpha = emphasized ? 0.95 : 0.32;
+        ctx.lineWidth = emphasized ? 2.5 : 1.2;
+        if (l.kind === "feed_cross") ctx.setLineDash([3, 3]);
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Animated energy pulse bead traveling from feeder -> target!
+        if (emphasized || l.kind === "corrupt") {
+          const prog = (t * (l.kind === "corrupt" ? 1.8 : 1.35) + l.fromX * 0.2) % 1;
+          const bx = x1 + (x2 - x1) * prog;
+          const by = y1 + (y2 - y1) * prog;
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(Math.round(bx - 2), Math.round(by - 2), 4, 4);
+        }
+        ctx.restore();
+      };
+
+      if (showLinks) {
+        for (const l of allLinks) {
+          if (!focusedLinks.includes(l)) drawLink(l, false);
+        }
+      }
+      for (const l of focusedLinks) {
+        drawLink(l, true);
+      }
     }
 
     // Composite real patch-gg/pixelfx bursts on top!
@@ -302,6 +398,12 @@ export function mountWeaponCanvas(
     },
     setMode(nextMode: "reveal" | "mutate") {
       mode = nextMode;
+    },
+    setPinnedCell(cellId: string | null) {
+      pinnedId = cellId;
+    },
+    setShowLinks(show: boolean) {
+      showLinks = show;
     },
     triggerFxAtCell(cell: PixelCell, fxKey: string, color?: ColorFamily) {
       const fxX = (cell.x + 0.5) * CELL;

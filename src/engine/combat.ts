@@ -25,10 +25,13 @@ interface Combatant {
   atb: number;
   poison: number;
   burn: number;
-  powerStacks: number; // +0.20 per stack etc.
+  resistShred: number;
+  powerStacks: number;
   actionsTaken: number;
   hitsTaken: number;
   parryReady: boolean;
+  phoenixUsed: boolean;
+  sursautUsed: boolean;
   lostHpThresholds: number;
   alive: boolean;
 }
@@ -74,10 +77,15 @@ function makeSnapshots(all: Combatant[]): FighterSnapshot[] {
 
 function pickTarget(
   actor: Combatant,
-  enemies: Combatant[]
+  enemies: Combatant[],
+  rng: SeededRng
 ): Combatant | undefined {
   const alive = enemies.filter((e) => e.alive);
   if (!alive.length) return undefined;
+
+  if (hasFlaw(actor, "f_chaos_aim")) {
+    return rng.pick(alive);
+  }
 
   const desired: PositionSlot = hasFlaw(actor, "f_stubborn")
     ? "front"
@@ -86,7 +94,6 @@ function pickTarget(
   const exact = alive.find((e) => e.position === desired);
   if (exact) return exact;
 
-  // Fallback to nearest living line
   for (const pos of POS_ORDER) {
     const found = alive.find((e) => e.position === pos);
     if (found) return found;
@@ -94,22 +101,32 @@ function pickTarget(
   return alive[0];
 }
 
-function currentPower(c: Combatant, suddenDeathMult: number): number {
-  let p = c.evalHero.stats.power * (1 + c.powerStacks);
-  if (hasBright(c, "b_braise_rage") && c.hp / c.maxHp < 0.6) {
-    p *= 1.25;
+function currentPower(
+  c: Combatant,
+  enemies: Combatant[],
+  suddenDeathMult: number
+): number {
+  let base = c.evalHero.stats.power;
+  const mimic = hasMaster(c, "m_echo_mimic");
+  if (mimic) {
+    const topEnemyPow = Math.max(
+      0,
+      ...enemies.filter((e) => e.alive).map((e) => e.evalHero.stats.power)
+    );
+    base += topEnemyPow * (mimic.corruptedByFaille ? 0.28 : 0.15);
   }
-  if (hasSynergy(c, "syn_braise_seve") && c.hp / c.maxHp < 0.65) {
-    p *= 1.2;
-  }
-  if (hasRelicTag(c, "start_poisoned")) {
-    p *= 1.15;
-  }
+
+  let p = base * (1 + c.powerStacks);
+  if (hasBright(c, "b_braise_rage") && c.hp / c.maxHp < 0.6) p *= 1.25;
+  if (hasSynergy(c, "syn_braise_seve") && c.hp / c.maxHp < 0.65) p *= 1.2;
+  if (hasMaster(c, "m_eclat_prisme") && c.shield > 0) p *= 1.25;
+  if (hasRelicTag(c, "start_poisoned")) p *= 1.15;
   return p * suddenDeathMult;
 }
 
 /**
- * Deterministic ATB Auto-Battler Engine (supports 1v1, 2v2, 3v3, asymmetric 3v1...).
+ * Deterministic ATB Auto-Battler Engine executing ALL 24 Master Nodes,
+ * 24 Bright Pixels, 14 Failles, 15 Hidden Synergies, Catalysts, and Frontline Coverage!
  */
 export function simulateBattle(
   teamAHeroes: HeroBuild[],
@@ -121,6 +138,9 @@ export function simulateBattle(
 
   const toCombatant = (h: HeroBuild, team: "A" | "B", idx: number): Combatant => {
     const ev = evaluateHero(h);
+    const startHp = ev.activeFlaws.some((f) => f.defId === "f_blood_pact")
+      ? Math.round(ev.stats.hp * 0.75)
+      : ev.stats.hp;
     return {
       id: `${team}_${idx}_${h.id}`,
       name: h.name,
@@ -128,16 +148,19 @@ export function simulateBattle(
       position: h.position,
       focus: h.focus,
       evalHero: ev,
-      hp: ev.stats.hp,
+      hp: startHp,
       maxHp: ev.stats.hp,
       shield: 0,
       atb: 0,
       poison: 0,
       burn: 0,
+      resistShred: 0,
       powerStacks: 0,
       actionsTaken: 0,
       hitsTaken: 0,
-      parryReady: Boolean(hasBright({ evalHero: ev } as Combatant, "b_echo_parade")),
+      parryReady: ev.activeBrights.some((b) => b.defId === "b_echo_parade"),
+      phoenixUsed: false,
+      sursautUsed: false,
       lostHpThresholds: 0,
       alive: true,
     };
@@ -172,6 +195,10 @@ export function simulateBattle(
       c.poison += 2;
       c.atb += 25;
     }
+    if (hasFlaw(c, "f_late_bloomer")) {
+      c.atb -= 35;
+      c.shield += Math.round(c.maxHp * 0.22);
+    }
     if (hasRelicTag(c, "start_poisoned")) c.poison += 2;
     if (hasRelicTag(c, "start_shield") || hasBright(c, "b_eclat_bouclier")) {
       c.shield += Math.round(c.maxHp * 0.14);
@@ -179,9 +206,19 @@ export function simulateBattle(
     if (hasMaster(c, "m_eclat_egide")) {
       for (const a of allies) a.shield += Math.round(a.maxHp * 0.1);
     }
+    if (hasBright(c, "b_eclat_aura")) {
+      const backAlly = allies.find((a) => a.position === "back") ?? allies[allies.length - 1];
+      if (backAlly) backAlly.shield += Math.round(backAlly.maxHp * 0.1);
+    }
     if (hasBright(c, "b_venin_nuage")) {
-      const frontEnemy = pickTarget(c, enemies);
+      const frontEnemy = pickTarget(c, enemies, rng);
       if (frontEnemy) frontEnemy.poison += 2;
+    }
+    if (hasBright(c, "b_givre_aura")) {
+      for (const e of enemies) e.atb = Math.max(-20, e.atb - 15);
+    }
+    if (hasSynergy(c, "syn_givre_eclat")) {
+      for (const a of allies) a.atb = Math.min(100, a.atb + 15);
     }
   }
 
@@ -204,6 +241,13 @@ export function simulateBattle(
     }
     amount = Math.round(amount);
     if (amount <= 0) return;
+
+    if (hasSynergy(target, "syn_givre_seve")) {
+      target.atb = Math.min(100, target.atb + 10);
+    }
+    if (hasSynergy(target, "syn_seve_eclat")) {
+      target.shield += Math.round(amount * 0.35);
+    }
 
     const seveMaster = hasMaster(target, "m_seve_ecorce");
     if (seveMaster?.corruptedByFaille) {
@@ -258,6 +302,8 @@ export function simulateBattle(
     rawDmg: number,
     opts: {
       ignoreShield?: boolean;
+      ignoreResist?: boolean;
+      isDirectAttack?: boolean;
       fxKey?: string;
       color?: ColorFamily;
       label?: string;
@@ -270,8 +316,16 @@ export function simulateBattle(
   ): number => {
     if (!target.alive || rawDmg <= 0) return 0;
 
-    // Dodge check (only on direct attacks with an attacker)
-    if (attacker && opts.allowCounter !== false && !opts.isIntercepted) {
+    const targetAllies = target.team === "A" ? teamA : teamB;
+    const targetEnemies = target.team === "A" ? teamB : teamA;
+
+    // Dodge check (blocked if target has f_no_dodge!)
+    if (
+      attacker &&
+      opts.allowCounter !== false &&
+      !opts.isIntercepted &&
+      !hasFlaw(target, "f_no_dodge")
+    ) {
       let dodge = 0;
       const mirage = hasMaster(target, "m_echo_mirage");
       if (mirage) dodge += mirage.corruptedByFaille ? 0.34 : 0.22;
@@ -282,6 +336,12 @@ export function simulateBattle(
           attacker.atb = Math.max(0, attacker.atb - 12);
           target.atb = Math.min(100, target.atb + 12);
         }
+        if (hasSynergy(target, "syn_braise_echo")) target.powerStacks += 0.08;
+        if (hasSynergy(target, "syn_seve_echo")) {
+          applyHeal(tick, target, target.maxHp * 0.06, opts.suddenDeathHealMult, "Écorce Réactive", target.id);
+        }
+        if (hasSynergy(target, "syn_venin_echo")) attacker.poison += 1;
+
         pushEvent(tick, "trigger", `${target.name} esquive l'attaque de ${attacker.name} (+ATB) !`, {
           actorId: target.id,
           targetId: attacker.id,
@@ -289,7 +349,7 @@ export function simulateBattle(
           color: "echo",
         });
         if (mirage?.corruptedByFaille && attacker.alive) {
-          applyDamage(tick, target, attacker, currentPower(target, opts.suddenDeathMult) * 0.75, {
+          applyDamage(tick, target, attacker, currentPower(target, targetEnemies, opts.suddenDeathMult) * 0.75, {
             fxKey: "sword-slash",
             color: "echo",
             label: "Reflet Parfait",
@@ -302,27 +362,61 @@ export function simulateBattle(
       }
     }
 
-    // Resist mitigation
-    const resistFactor = 1 - target.evalHero.stats.resist / (target.evalHero.stats.resist + 65);
-    let dmg = Math.max(4, Math.round(rawDmg * resistFactor));
+    // Jugement Sombre synergy: poisoned attackers deal -15% dmg to allies of synergy holder
+    let adjustedRaw = rawDmg;
+    if (
+      attacker &&
+      attacker.poison > 0 &&
+      targetAllies.some((a) => a.alive && hasSynergy(a, "syn_eclat_venin"))
+    ) {
+      adjustedRaw *= 0.85;
+    }
+
+    // Resist mitigation (reduced by resistShred)
+    const effResist = opts.ignoreResist
+      ? 0
+      : Math.max(0, target.evalHero.stats.resist - target.resistShred);
+    const resistFactor = 1 - effResist / (effResist + 65);
+    let dmg = Math.max(4, Math.round(adjustedRaw * resistFactor));
 
     // Parade d'Acier
     if (target.parryReady && dmg > target.maxHp * 0.08) {
       dmg = Math.round(dmg * 0.75);
       target.parryReady = false;
+      if (hasSynergy(target, "syn_seve_echo")) {
+        applyHeal(tick, target, target.maxHp * 0.06, opts.suddenDeathHealMult, "Écorce Réactive", target.id);
+      }
     }
 
+    // Briseur de Rempart (+60% dmg against shield)
     let remaining = dmg;
     if (!opts.ignoreShield && target.shield > 0) {
-      const absorbed = Math.min(target.shield, remaining);
+      const shieldBonus = attacker && hasMaster(attacker, "m_braise_meteor") ? 1.6 : 1.0;
+      const effectiveAgainstShield = Math.round(remaining * shieldBonus);
+      const absorbed = Math.min(target.shield, effectiveAgainstShield);
       target.shield -= absorbed;
-      remaining -= absorbed;
+      remaining = Math.max(0, Math.round((effectiveAgainstShield - absorbed) / shieldBonus));
     }
 
-    target.hp = Math.max(0, target.hp - remaining);
+    // Serment de Clémence Flaw: direct attacks cannot kill (leave at 1 HP!)
+    if (
+      attacker &&
+      opts.isDirectAttack &&
+      hasFlaw(attacker, "f_mercy") &&
+      target.hp - remaining <= 0 &&
+      target.hp > 1
+    ) {
+      target.hp = 1;
+    } else {
+      target.hp = Math.max(0, target.hp - remaining);
+    }
+
     const hitIncrement = hasSynergy(target, "syn_eclat_echo") && opts.isIntercepted ? 2 : 1;
     target.hitsTaken += hitIncrement;
     checkFusionThreshold(target);
+
+    if (hasFlaw(target, "f_no_dodge")) target.atb = Math.min(100, target.atb + 14);
+    if (hasBright(target, "b_echo_momentum")) target.atb = Math.min(100, target.atb + 10);
 
     pushEvent(
       tick,
@@ -340,16 +434,27 @@ export function simulateBattle(
       }
     );
 
-    // Ally-hit ATB triggers (boots/relic)
-    const targetAllies = target.team === "A" ? teamA : teamB;
+    // Sève d'Urgence (1x emergency heal under 35% HP)
+    if (
+      target.alive &&
+      target.hp > 0 &&
+      !target.sursautUsed &&
+      target.hp / target.maxHp < 0.35 &&
+      hasBright(target, "b_seve_sursaut")
+    ) {
+      target.sursautUsed = true;
+      applyHeal(tick, target, target.maxHp * 0.22, opts.suddenDeathHealMult, "Sève d'Urgence", target.id);
+    }
+
+    // Ally-hit ATB triggers
     for (const ally of targetAllies) {
       if (ally.alive && ally.id !== target.id && hasRelicTag(ally, "ally_hit_atb")) {
         ally.atb = Math.min(100, ally.atb + 10);
       }
     }
 
-    // Check Execution (Corrupted Sentence Ardente)
-    if (attacker && target.alive) {
+    // Execution (Corrupted Sentence Ardente)
+    if (attacker && target.alive && target.hp > 0) {
       const exec = hasMaster(attacker, "m_braise_execution");
       if (exec?.corruptedByFaille && target.hp / target.maxHp <= 0.2) {
         target.hp = 0;
@@ -364,8 +469,42 @@ export function simulateBattle(
       }
     }
 
-    // KO check
+    // Phoenix revive check before KO!
     if (target.hp <= 0 && target.alive) {
+      const phoenix = hasMaster(target, "m_braise_phoenix");
+      if (phoenix && !target.phoenixUsed) {
+        target.phoenixUsed = true;
+        const pct = phoenix.corruptedByFaille ? 0.4 : 0.25;
+        target.hp = Math.round(target.maxHp * pct);
+        target.powerStacks += 0.35;
+        pushEvent(
+          tick,
+          "ultimate",
+          `Cendre de Phénix ! ${target.name} renaît avec ${target.hp} PV (+35% Puissance) !`,
+          {
+            actorId: target.id,
+            targetId: target.id,
+            fxKey: "fire-ring",
+            color: "braise",
+            isUltimate: true,
+          }
+        );
+        if (phoenix.corruptedByFaille) {
+          for (const e of targetEnemies.filter((x) => x.alive)) {
+            applyDamage(tick, target, e, currentPower(target, targetEnemies, opts.suddenDeathMult) * 0.9, {
+              fxKey: "flame-pillar",
+              color: "braise",
+              label: "Phénix Instable",
+              allowCounter: false,
+              suddenDeathMult: opts.suddenDeathMult,
+              suddenDeathHealMult: opts.suddenDeathHealMult,
+            });
+          }
+        }
+        return dmg;
+      }
+
+      // KO!
       target.alive = false;
       target.atb = 0;
       pushEvent(tick, "ko", `${target.name} tombe au combat !`, {
@@ -374,12 +513,37 @@ export function simulateBattle(
         fxKey: "dark-explosion",
         color: "faille",
       });
+
+      // On-KO triggers: Ivresse du Bûcher (attacking team) & Serment Fraternel (target's allies)
+      for (const e of targetEnemies.filter((x) => x.alive && hasBright(x, "b_braise_ko"))) {
+        e.atb = Math.min(100, e.atb + 35);
+        e.powerStacks += 0.15;
+      }
+      for (const a of targetAllies.filter((x) => x.alive)) {
+        const pacte = hasMaster(a, "m_eclat_pacte");
+        if (pacte) {
+          a.powerStacks += 0.35;
+          a.shield += Math.round(a.maxHp * 0.25);
+          if (pacte.corruptedByFaille) {
+            for (const foe of targetEnemies.filter((x) => x.alive)) {
+              applyDamage(tick, a, foe, currentPower(a, targetEnemies, opts.suddenDeathMult) * 0.85, {
+                fxKey: "sunburst",
+                color: "eclat",
+                label: "Serment Vengeur",
+                isUltimate: true,
+                allowCounter: false,
+                suddenDeathMult: opts.suddenDeathMult,
+                suddenDeathHealMult: opts.suddenDeathHealMult,
+              });
+            }
+          }
+        }
+      }
       return dmg;
     }
 
     // Reactive counter-triggers on living target
     if (attacker && attacker.alive && target.alive && opts.allowCounter !== false) {
-      // Bastion de Ronces / Armor Thorns
       const ronces = hasMaster(target, "m_seve_ronces");
       if (ronces) {
         const pct = ronces.corruptedByFaille ? 0.4 : 0.22;
@@ -394,17 +558,22 @@ export function simulateBattle(
         });
         if (ronces.corruptedByFaille && attacker.alive) attacker.poison += 1;
         if (target.hitsTaken > 0 && target.hitsTaken % 4 === 0) {
-          const enemyTeam = target.team === "A" ? teamB : teamA;
-          for (const e of enemyTeam.filter((x) => x.alive)) {
-            applyDamage(tick, target, e, currentPower(target, opts.suddenDeathMult) * 0.65 * ronces.powerMultiplier, {
-              fxKey: "thorns",
-              color: "seve",
-              label: "ULTIME Tempête d'Épines",
-              isUltimate: true,
-              allowCounter: false,
-              suddenDeathMult: opts.suddenDeathMult,
-              suddenDeathHealMult: opts.suddenDeathHealMult,
-            });
+          for (const e of targetEnemies.filter((x) => x.alive)) {
+            applyDamage(
+              tick,
+              target,
+              e,
+              currentPower(target, targetEnemies, opts.suddenDeathMult) * 0.65 * ronces.powerMultiplier,
+              {
+                fxKey: "thorns",
+                color: "seve",
+                label: "ULTIME Tempête d'Épines",
+                isUltimate: true,
+                allowCounter: false,
+                suddenDeathMult: opts.suddenDeathMult,
+                suddenDeathHealMult: opts.suddenDeathHealMult,
+              }
+            );
           }
         }
       } else if (hasRelicTag(target, "thorns_counter")) {
@@ -418,7 +587,6 @@ export function simulateBattle(
         });
       }
 
-      // Égide Martyre (corrupted) redistributes taken hits as ally heal
       const egide = hasMaster(target, "m_eclat_egide");
       if (egide?.corruptedByFaille) {
         const injuredAlly = targetAllies
@@ -429,9 +597,8 @@ export function simulateBattle(
         }
       }
 
-      // Arc Réflexe on intercept
       if (opts.isIntercepted && hasBright(target, "b_echo_arc")) {
-        applyDamage(tick, target, attacker, currentPower(target, opts.suddenDeathMult) * 0.45, {
+        applyDamage(tick, target, attacker, currentPower(target, targetEnemies, opts.suddenDeathMult) * 0.45, {
           fxKey: "spark-arc",
           color: "echo",
           label: "Arc Réflexe",
@@ -441,16 +608,16 @@ export function simulateBattle(
         });
       }
 
-      // Contre-Écho (Master Node)
       const riposte = hasMaster(target, "m_echo_riposte");
       if (riposte) {
         const threshold = riposte.corruptedByFaille ? 2 : 3;
         if (target.hitsTaken > 0 && target.hitsTaken % threshold === 0) {
+          if (hasSynergy(target, "syn_braise_echo")) target.powerStacks += 0.08;
+          if (hasSynergy(target, "syn_venin_echo")) attacker.poison += 1;
           const mult = (riposte.corruptedByFaille ? 1.15 : 0.8) * riposte.powerMultiplier;
-          const enemyTeam = target.team === "A" ? teamB : teamA;
           if (target.hitsTaken % 4 === 0) {
-            for (const e of enemyTeam.filter((x) => x.alive)) {
-              applyDamage(tick, target, e, currentPower(target, opts.suddenDeathMult) * mult, {
+            for (const e of targetEnemies.filter((x) => x.alive)) {
+              applyDamage(tick, target, e, currentPower(target, targetEnemies, opts.suddenDeathMult) * mult, {
                 fxKey: "lightning-strike",
                 color: "echo",
                 label: "ULTIME Contre-Écho",
@@ -461,7 +628,7 @@ export function simulateBattle(
               });
             }
           } else {
-            applyDamage(tick, target, attacker, currentPower(target, opts.suddenDeathMult) * mult, {
+            applyDamage(tick, target, attacker, currentPower(target, targetEnemies, opts.suddenDeathMult) * mult, {
               fxKey: "spark-arc",
               color: "echo",
               label: "Contre-Écho",
@@ -503,7 +670,6 @@ export function simulateBattle(
       );
     }
 
-    // Advance ATB gauges until at least one living fighter reaches 100
     const living = all.filter((c) => c.alive);
     let minSteps = Infinity;
     for (const c of living) {
@@ -515,7 +681,6 @@ export function simulateBattle(
       c.atb += c.evalHero.stats.speed * minSteps;
     }
 
-    // Pick highest ATB fighter
     living.sort((a, b) => b.atb - a.atb || b.evalHero.stats.speed - a.evalHero.stats.speed);
     const actor = living[0];
     if (!actor || !actor.alive) break;
@@ -527,9 +692,23 @@ export function simulateBattle(
     const allies = actor.team === "A" ? teamA : teamB;
     const enemies = actor.team === "A" ? teamB : teamA;
 
-    // 1. Start-of-turn DoTs (Poison / Burn)
+    // Sablier d'Hiver on enemy team gains +8% ATB whenever actor takes a turn
+    for (const e of enemies.filter((x) => x.alive && hasMaster(x, "m_givre_chrono"))) {
+      e.atb = Math.min(100, e.atb + 8);
+    }
+
+    // Source Purificatrice cleanses before DoTs tick!
+    const purge = hasMaster(actor, "m_seve_purge");
+    if (purge && (actor.poison > 0 || actor.burn > 0)) {
+      actor.poison = Math.max(0, actor.poison - 1);
+      actor.burn = Math.max(0, actor.burn - 1);
+      applyHeal(tick, actor, actor.maxHp * 0.08 * purge.powerMultiplier, suddenDeathHealMult, "Source Purificatrice", actor.id);
+    }
+
+    // 1. Start-of-turn DoTs
+    const dotResist = hasBright(actor, "b_seve_antidote") ? 0.6 : 1.0;
     if (actor.poison > 0 && actor.alive) {
-      const pDmg = Math.round(actor.maxHp * 0.032 * actor.poison * suddenDeathMult);
+      const pDmg = Math.round(actor.maxHp * 0.032 * actor.poison * suddenDeathMult * dotResist);
       applyDamage(tick, null, actor, pDmg, {
         ignoreShield: true,
         fxKey: "poison-cloud",
@@ -539,7 +718,6 @@ export function simulateBattle(
         suddenDeathMult,
         suddenDeathHealMult,
       });
-      // Symbiotic Alchemy synergy heals living enemies who have it
       for (const e of enemies.filter((x) => x.alive && hasSynergy(x, "syn_seve_venin"))) {
         applyHeal(tick, e, e.maxHp * 0.04, suddenDeathHealMult, "Alchimie Symbiotique", e.id);
       }
@@ -547,7 +725,7 @@ export function simulateBattle(
     }
 
     if (actor.burn > 0 && actor.alive) {
-      const bDmg = Math.round(actor.maxHp * 0.03 * actor.burn * suddenDeathMult);
+      const bDmg = Math.round(actor.maxHp * 0.03 * actor.burn * suddenDeathMult * dotResist);
       actor.burn = Math.max(0, actor.burn - 1);
       applyDamage(tick, null, actor, bDmg, {
         fxKey: "fireball",
@@ -560,59 +738,75 @@ export function simulateBattle(
       if (!actor.alive) continue;
     }
 
-    // 2. Start-of-turn sustain / support triggers
+    // 2. Start-of-turn sustain / growth / support
     const ecorce = hasMaster(actor, "m_seve_ecorce");
     if (ecorce) {
       applyHeal(tick, actor, actor.maxHp * 0.07 * ecorce.powerMultiplier, suddenDeathHealMult, "Écorce Tardive", actor.id);
     }
+    const colosse = hasMaster(actor, "m_seve_colosse");
+    if (colosse) {
+      const grow = Math.round(actor.maxHp * 0.05);
+      actor.maxHp += grow;
+      actor.hp = Math.min(actor.maxHp, actor.hp + grow);
+    }
     if (hasBright(actor, "b_seve_vital")) {
       applyHeal(tick, actor, actor.maxHp * 0.04, suddenDeathHealMult, "Pousse Tenace", actor.id);
+    }
+    if (hasBright(actor, "b_eclat_soin") && actor.actionsTaken % 2 === 0) {
+      const injured = allies
+        .filter((a) => a.alive)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (injured) {
+        applyHeal(tick, injured, injured.maxHp * 0.08, suddenDeathHealMult, "Rayon Bienveillant", actor.id);
+      }
     }
     const halo = hasMaster(actor, "m_eclat_halo");
     if (halo) {
       const slowest = allies
         .filter((a) => a.alive && a.id !== actor.id)
         .sort((a, b) => a.atb - b.atb)[0];
-      if (slowest) {
-        slowest.atb = Math.min(100, slowest.atb + 12);
-      }
+      if (slowest) slowest.atb = Math.min(100, slowest.atb + 12);
     }
     if (hasFlaw(actor, "f_pacifist")) {
       actor.shield += Math.round(actor.maxHp * 0.1);
     }
 
-    // 3. Pick target & compute Frontline Coverage (Couverture de Ligne)
-    const target = pickTarget(actor, enemies);
+    // 3. Target & Frontline Coverage
+    const target = pickTarget(actor, enemies, rng);
     if (!target) break;
 
     const frontEnemy = enemies.find((e) => e.alive && e.position === "front");
     let interceptPct = 0;
-    if (frontEnemy && frontEnemy.id !== target.id) {
+    if (frontEnemy && frontEnemy.id !== target.id && !hasFlaw(actor, "f_chaos_aim")) {
       const baseCov = target.position === "mid" ? 25 : 45;
-      const totalCov = Math.min(80, baseCov + frontEnemy.evalHero.stats.interceptionBonus);
+      const bonusCov =
+        frontEnemy.evalHero.stats.interceptionBonus +
+        (hasMaster(frontEnemy, "m_eclat_prisme") && frontEnemy.shield > 0 ? 15 : 0);
+      const totalCov = Math.min(82, baseCov + bonusCov);
       const effectiveCov = totalCov * (1 - actor.evalHero.stats.percee / 100);
-      interceptPct = Math.max(0, Math.min(0.8, effectiveCov / 100));
+      interceptPct = Math.max(0, Math.min(0.82, effectiveCov / 100));
     }
 
     // 4. Base Attack Damage
-    let baseDmg = currentPower(actor, suddenDeathMult) * (0.95 + rng.next() * 0.12);
+    let baseDmg = currentPower(actor, enemies, suddenDeathMult) * (0.95 + rng.next() * 0.12);
     if (hasFlaw(actor, "f_fragile_blade")) baseDmg *= 0.75;
     if (hasFlaw(actor, "f_pacifist")) baseDmg *= 0.5;
     if (hasFlaw(actor, "f_stubborn") && target.position === "front") baseDmg *= 1.28;
-    if (hasMaster(actor, "m_braise_execution") && target.hp / target.maxHp < 0.5) {
-      baseDmg *= 1.45;
+    if (hasMaster(actor, "m_braise_execution") && target.hp / target.maxHp < 0.5) baseDmg *= 1.45;
+    if (hasMaster(actor, "m_givre_crystal") && target.atb < 40) baseDmg *= 1.35;
+    if (hasBright(actor, "b_givre_froid") && actor.evalHero.stats.speed > target.evalHero.stats.speed) {
+      baseDmg *= 1.18;
     }
-    if (hasRelicTag(actor, "crit_surge") && actor.actionsTaken % 3 === 0) {
+    if (hasBright(actor, "b_venin_toxic") && (target.poison > 0 || target.burn > 0)) {
       baseDmg *= 1.25;
     }
+    if (hasRelicTag(actor, "crit_surge") && actor.actionsTaken % 3 === 0) baseDmg *= 1.25;
 
-    // Overheat self-damage flaw
     if (hasFlaw(actor, "f_overheat")) {
       actor.hp = Math.max(1, actor.hp - Math.round(actor.maxHp * 0.05));
       checkFusionThreshold(actor);
     }
 
-    // Split damage if Frontline Coverage intercepts!
     const mainFx =
       actor.evalHero.dominantColor === "braise"
         ? "heavy-cleave"
@@ -622,62 +816,95 @@ export function simulateBattle(
         ? "void-orb"
         : "sword-slash";
 
-    let totalDealt = 0;
-    if (interceptPct > 0.02 && frontEnemy && frontEnemy.alive) {
-      const interceptedRaw = baseDmg * interceptPct;
-      const directRaw = baseDmg * (1 - interceptPct);
-      totalDealt += applyDamage(tick, actor, frontEnemy, interceptedRaw, {
-        fxKey: "shield-block",
-        color: "eclat",
-        label: `${frontEnemy.name} intercepte (${Math.round(interceptPct * 100)}%) pour ${target.name}`,
-        isIntercepted: true,
-        suddenDeathMult,
-        suddenDeathHealMult,
-      });
-      if (target.alive) {
-        totalDealt += applyDamage(tick, actor, target, directRaw, {
+    const strikeOnce = (dmgVal: number, labelPrefix?: string): number => {
+      let dealt = 0;
+      if (interceptPct > 0.02 && frontEnemy && frontEnemy.alive && target.alive) {
+        dealt += applyDamage(tick, actor, frontEnemy, dmgVal * interceptPct, {
+          fxKey: "shield-block",
+          color: "eclat",
+          label: `${frontEnemy.name} intercepte (${Math.round(interceptPct * 100)}%) pour ${target.name}`,
+          isIntercepted: true,
+          isDirectAttack: true,
+          suddenDeathMult,
+          suddenDeathHealMult,
+        });
+        if (target.alive) {
+          dealt += applyDamage(tick, actor, target, dmgVal * (1 - interceptPct), {
+            fxKey: mainFx,
+            color: actor.evalHero.dominantColor,
+            label: labelPrefix ?? `${actor.name} perce vers ${target.name}`,
+            isDirectAttack: true,
+            suddenDeathMult,
+            suddenDeathHealMult,
+          });
+        }
+      } else if (target.alive) {
+        dealt += applyDamage(tick, actor, target, dmgVal, {
           fxKey: mainFx,
           color: actor.evalHero.dominantColor,
-          label: `${actor.name} perce vers ${target.name}`,
+          label: labelPrefix,
+          isDirectAttack: true,
           suddenDeathMult,
           suddenDeathHealMult,
         });
       }
-    } else {
-      totalDealt += applyDamage(tick, actor, target, baseDmg, {
-        fxKey: mainFx,
-        color: actor.evalHero.dominantColor,
-        suddenDeathMult,
-        suddenDeathHealMult,
-      });
+      return dealt;
+    };
+
+    let totalDealt = strikeOnce(baseDmg);
+
+    // Lame Dédoublée double strike chance!
+    const dbl = hasMaster(actor, "m_echo_double");
+    if (dbl && actor.alive && target.alive && rng.chance(dbl.corruptedByFaille ? 0.5 : 0.32)) {
+      totalDealt += strikeOnce(baseDmg * 0.6, "Lame Dédoublée");
+      if (dbl.corruptedByFaille) actor.atb = Math.min(100, actor.atb + 15);
     }
 
-    // 5. On-hit passive effects (Poison, Burn, ATB steal, Lifesteal)
+    // 5. On-hit passive effects
     if (target.alive && actor.alive) {
-      if (hasBright(actor, "b_braise_etincelle")) target.burn += 1;
+      if (hasBright(actor, "b_braise_etincelle") || hasMaster(actor, "m_braise_meteor")) {
+        target.burn += 1;
+        if (hasSynergy(actor, "syn_braise_venin") && target.poison > 0) target.poison += 1;
+      }
       const veninMaster = hasMaster(actor, "m_venin_fissure");
       if (veninMaster) target.poison += veninMaster.corruptedByFaille ? 3 : 2;
-      if (hasBright(actor, "b_venin_ombre") && target.position !== "front") {
+      if (hasMaster(actor, "m_venin_malediction")) {
+        target.resistShred += 6;
         target.poison += 1;
       }
+      if (hasMaster(actor, "m_venin_transfert") && (actor.poison > 0 || actor.burn > 0)) {
+        target.poison += Math.min(2, actor.poison);
+        target.burn += Math.min(2, actor.burn);
+      }
+      if (hasBright(actor, "b_venin_ombre") && target.position !== "front") target.poison += 1;
+
       const givreDist = hasMaster(actor, "m_givre_distorsion");
       if (givreDist) {
-        const drop =
-          12 *
-          (hasSynergy(actor, "syn_givre_venin") && target.poison > 0 ? 1.2 : 1);
+        const drop = 12 * (hasSynergy(actor, "syn_givre_venin") && target.poison > 0 ? 1.25 : 1);
         target.atb = Math.max(0, target.atb - drop);
       }
+      if (hasSynergy(actor, "syn_braise_givre") && target.burn > 0) {
+        target.atb = Math.max(0, target.atb - 15);
+      }
+
       const drain = hasMaster(actor, "m_venin_drain");
-      if (drain && totalDealt > 0) {
-        applyHeal(tick, actor, totalDealt * 0.22 * drain.powerMultiplier, suddenDeathHealMult, "Siphon d'Âme", actor.id);
+      const vampPct =
+        (drain ? 0.22 * drain.powerMultiplier : 0) +
+        (hasBright(actor, "b_venin_vamp") ? 0.14 : 0);
+      if (vampPct > 0 && totalDealt > 0) {
+        applyHeal(tick, actor, totalDealt * vampPct, suddenDeathHealMult, "Vol de Vie", actor.id);
       }
     }
 
     // 6. Ultimate Triggers on Master Nodes!
     const ultPeriod = hasFlaw(actor, "f_glass") ? 2 : 3;
-    const ultBonus = hasFlaw(actor, "f_fragile_blade") ? 1.3 : 1.0;
+    const ultBonus =
+      (hasFlaw(actor, "f_fragile_blade") ? 1.3 : 1.0) *
+      (hasFlaw(actor, "f_heavy_ult") ? 1.45 : 1.0);
 
     if (actor.alive && actor.actionsTaken % ultPeriod === 0) {
+      let anyUltFired = false;
+
       for (const m of actor.evalHero.activeMasters) {
         const def = getMasterDef(m.defId);
         if (!def) continue;
@@ -688,9 +915,9 @@ export function simulateBattle(
           triggeredUlt = true;
           const targets = m.corruptedByFaille
             ? enemies.filter((e) => e.alive)
-            : [pickTarget(actor, enemies)].filter((x): x is Combatant => Boolean(x));
+            : [pickTarget(actor, enemies, rng)].filter((x): x is Combatant => Boolean(x));
           for (const t of targets) {
-            applyDamage(tick, actor, t, currentPower(actor, suddenDeathMult) * 1.45 * mult, {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.45 * mult, {
               fxKey: "flame-pillar",
               color: "braise",
               label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
@@ -701,13 +928,44 @@ export function simulateBattle(
           }
         } else if (m.defId === "m_braise_execution") {
           triggeredUlt = true;
-          const t = pickTarget(actor, enemies);
+          const t = pickTarget(actor, enemies, rng);
           if (t) {
             t.burn += 2;
-            applyDamage(tick, actor, t, currentPower(actor, suddenDeathMult) * 1.4 * mult, {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.4 * mult, {
               fxKey: "fire-ring",
               color: "braise",
               label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_braise_meteor") {
+          triggeredUlt = true;
+          const targets = m.corruptedByFaille
+            ? enemies.filter((e) => e.alive)
+            : [pickTarget(actor, enemies, rng)].filter((x): x is Combatant => Boolean(x));
+          for (const t of targets) {
+            const broke = t.shield > 0;
+            t.shield = 0;
+            if (broke || m.corruptedByFaille) t.burn += 2;
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.3 * mult, {
+              fxKey: "heavy-cleave",
+              color: "braise",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_braise_phoenix") {
+          triggeredUlt = true;
+          for (const e of enemies.filter((x) => x.alive)) {
+            e.burn += 2;
+            applyDamage(tick, actor, e, currentPower(actor, enemies, suddenDeathMult) * 0.8 * mult, {
+              fxKey: "fire-ring",
+              color: "braise",
+              label: "ULTIME Souffle de Phénix",
               isUltimate: true,
               suddenDeathMult,
               suddenDeathHealMult,
@@ -718,7 +976,7 @@ export function simulateBattle(
           const steal = m.corruptedByFaille ? 42 : 28;
           for (const e of enemies.filter((x) => x.alive)) {
             e.atb = Math.max(0, e.atb - steal);
-            applyDamage(tick, actor, e, currentPower(actor, suddenDeathMult) * 0.72 * mult, {
+            applyDamage(tick, actor, e, currentPower(actor, enemies, suddenDeathMult) * 0.72 * mult, {
               fxKey: "frost-nova",
               color: "givre",
               label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name} (-${steal}% ATB)`,
@@ -729,9 +987,9 @@ export function simulateBattle(
           }
         } else if (m.defId === "m_givre_lance") {
           triggeredUlt = true;
-          const t = pickTarget(actor, enemies);
+          const t = pickTarget(actor, enemies, rng);
           if (t) {
-            applyDamage(tick, actor, t, currentPower(actor, suddenDeathMult) * 1.55 * mult, {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.55 * mult, {
               fxKey: "ice-shatter",
               color: "givre",
               label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
@@ -741,10 +999,69 @@ export function simulateBattle(
             });
             if (m.corruptedByFaille) actor.atb = Math.min(100, actor.atb + 45);
           }
+        } else if (m.defId === "m_givre_chrono") {
+          triggeredUlt = true;
+          const boost = m.corruptedByFaille ? 45 : 30;
+          for (const a of allies.filter((x) => x.alive)) {
+            a.atb = Math.min(100, a.atb + boost);
+          }
+          if (m.corruptedByFaille) {
+            const fastest = enemies.filter((x) => x.alive).sort((a, b) => b.atb - a.atb)[0];
+            if (fastest) fastest.atb = Math.max(0, fastest.atb - 20);
+          }
+          pushEvent(tick, "ultimate", `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name} : +${boost}% ATB à toute l'équipe !`, {
+            actorId: actor.id,
+            targetId: actor.id,
+            fxKey: "frost-nova",
+            color: "givre",
+            isUltimate: true,
+          });
+        } else if (m.defId === "m_givre_crystal") {
+          triggeredUlt = true;
+          const t = pickTarget(actor, enemies, rng);
+          if (t) {
+            const bonus = m.corruptedByFaille && t.atb < 50 ? 1.85 : 1.25;
+            t.atb = 0;
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * bonus * mult, {
+              fxKey: "ice-lance",
+              color: "givre",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name} (ATB→0%)`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
         } else if (m.defId === "m_seve_ecorce") {
           triggeredUlt = true;
           for (const a of allies.filter((x) => x.alive)) {
             applyHeal(tick, a, a.maxHp * 0.16 * mult, suddenDeathHealMult, "ULTIME Floraison", actor.id);
+          }
+        } else if (m.defId === "m_seve_colosse") {
+          triggeredUlt = true;
+          const t = pickTarget(actor, enemies, rng);
+          if (t) {
+            const pct = m.corruptedByFaille ? 0.24 : 0.16;
+            applyDamage(tick, actor, t, actor.maxHp * pct * mult, {
+              fxKey: "healing-bloom",
+              color: "seve",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_seve_purge") {
+          triggeredUlt = true;
+          let transferred = 0;
+          for (const a of allies.filter((x) => x.alive)) {
+            transferred += a.poison + a.burn;
+            a.poison = 0;
+            a.burn = 0;
+            applyHeal(tick, a, a.maxHp * 0.13 * mult, suddenDeathHealMult, "ULTIME Purge Sylvestre", actor.id);
+          }
+          if (m.corruptedByFaille && transferred > 0) {
+            const foe = pickTarget(actor, enemies, rng);
+            if (foe) foe.poison += Math.min(4, transferred);
           }
         } else if (m.defId === "m_eclat_egide") {
           triggeredUlt = true;
@@ -766,9 +1083,9 @@ export function simulateBattle(
             a.powerStacks += 0.12;
             if (m.corruptedByFaille) a.atb = Math.min(100, a.atb + 25);
           }
-          const t = pickTarget(actor, enemies);
+          const t = pickTarget(actor, enemies, rng);
           if (t) {
-            applyDamage(tick, actor, t, currentPower(actor, suddenDeathMult) * 1.15 * mult, {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.15 * mult, {
               fxKey: "sunburst",
               color: "eclat",
               label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
@@ -776,6 +1093,45 @@ export function simulateBattle(
               suddenDeathMult,
               suddenDeathHealMult,
             });
+          }
+        } else if (m.defId === "m_eclat_pacte") {
+          triggeredUlt = true;
+          const topAlly = allies
+            .filter((a) => a.alive)
+            .sort((a, b) => b.evalHero.stats.power - a.evalHero.stats.power)[0];
+          if (topAlly) topAlly.powerStacks += 0.18;
+          const t = pickTarget(actor, enemies, rng);
+          if (t) {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.1 * mult, {
+              fxKey: "sunburst",
+              color: "eclat",
+              label: "ULTIME Bénédiction",
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_eclat_prisme") {
+          triggeredUlt = true;
+          const shBonus = Math.round(actor.shield * (m.corruptedByFaille ? 1.5 : 1.0));
+          const targets = m.corruptedByFaille
+            ? enemies.filter((e) => e.alive)
+            : [pickTarget(actor, enemies, rng)].filter((x): x is Combatant => Boolean(x));
+          for (const t of targets) {
+            applyDamage(
+              tick,
+              actor,
+              t,
+              (currentPower(actor, enemies, suddenDeathMult) * 0.9 + shBonus) * mult,
+              {
+                fxKey: "divine-shield",
+                color: "eclat",
+                label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+                isUltimate: true,
+                suddenDeathMult,
+                suddenDeathHealMult,
+              }
+            );
           }
         } else if (m.defId === "m_venin_fissure") {
           triggeredUlt = true;
@@ -797,7 +1153,7 @@ export function simulateBattle(
           triggeredUlt = true;
           const targets = m.corruptedByFaille
             ? enemies.filter((e) => e.alive)
-            : [pickTarget(actor, enemies)].filter((x): x is Combatant => Boolean(x));
+            : [pickTarget(actor, enemies, rng)].filter((x): x is Combatant => Boolean(x));
           for (const t of targets) {
             const drainDmg = Math.max(25, Math.round(t.hp * 0.16 * mult));
             const dealt = applyDamage(tick, actor, t, drainDmg, {
@@ -811,11 +1167,53 @@ export function simulateBattle(
             });
             applyHeal(tick, actor, dealt * 0.65, suddenDeathHealMult, "Drain d'Âme", actor.id);
           }
+        } else if (m.defId === "m_venin_malediction") {
+          triggeredUlt = true;
+          const t = pickTarget(actor, enemies, rng);
+          if (t) {
+            const bonus = t.poison >= 3 ? 2.0 : 1.15;
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * bonus * mult, {
+              ignoreResist: m.corruptedByFaille,
+              fxKey: "void-orb",
+              color: "venin",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+            if (m.corruptedByFaille) {
+              enemies.filter((x) => x.alive).forEach((x) => (x.poison += 2));
+            }
+          }
+        } else if (m.defId === "m_venin_transfert") {
+          triggeredUlt = true;
+          const pCount = actor.poison;
+          const bCount = actor.burn;
+          actor.poison = 0;
+          actor.burn = 0;
+          const targets = m.corruptedByFaille
+            ? enemies.filter((e) => e.alive)
+            : [pickTarget(actor, enemies, rng)].filter((x): x is Combatant => Boolean(x));
+          for (const t of targets) {
+            t.poison += Math.max(1, pCount);
+            t.burn += bCount;
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.1 * mult, {
+              fxKey: "dark-explosion",
+              color: "venin",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+          if (m.corruptedByFaille) {
+            applyHeal(tick, actor, actor.maxHp * 0.12, suddenDeathHealMult, "Contagion Pure", actor.id);
+          }
         } else if (m.defId === "m_echo_mirage") {
           triggeredUlt = true;
-          const t = pickTarget(actor, enemies);
+          const t = pickTarget(actor, enemies, rng);
           if (t) {
-            applyDamage(tick, actor, t, currentPower(actor, suddenDeathMult) * 1.35 * mult, {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.35 * mult, {
               fxKey: "dagger-flurry",
               color: "echo",
               label: "ULTIME Pluie de Lames",
@@ -824,10 +1222,38 @@ export function simulateBattle(
               suddenDeathHealMult,
             });
           }
+        } else if (m.defId === "m_echo_double") {
+          triggeredUlt = true;
+          const aliveEnemies = enemies.filter((x) => x.alive);
+          const targets = aliveEnemies.slice(0, 2);
+          for (const t of targets) {
+            applyDamage(tick, actor, t, currentPower(actor, enemies, suddenDeathMult) * 1.05 * mult, {
+              fxKey: "sword-slash",
+              color: "echo",
+              label: "ULTIME Double Entaille",
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
+        } else if (m.defId === "m_echo_mimic") {
+          triggeredUlt = true;
+          const fastest = enemies.filter((x) => x.alive).sort((a, b) => b.atb - a.atb)[0];
+          if (fastest) {
+            if (m.corruptedByFaille) fastest.atb = Math.max(0, fastest.atb - 20);
+            applyDamage(tick, actor, fastest, currentPower(actor, enemies, suddenDeathMult) * 1.3 * mult, {
+              fxKey: "spark-arc",
+              color: "echo",
+              label: `ULTIME ${m.corruptedByFaille ? def.corruptedName : def.name}`,
+              isUltimate: true,
+              suddenDeathMult,
+              suddenDeathHealMult,
+            });
+          }
         }
 
         if (triggeredUlt) {
-          // Team synergy on Ultimates
+          anyUltFired = true;
           if (hasSynergy(actor, "syn_braise_eclat")) {
             allies.filter((a) => a.alive).forEach((a) => (a.powerStacks += 0.12));
           }
@@ -837,6 +1263,10 @@ export function simulateBattle(
             }
           }
         }
+      }
+
+      if (anyUltFired && hasFlaw(actor, "f_heavy_ult")) {
+        actor.atb = Math.max(-25, actor.atb - 25);
       }
     }
   }

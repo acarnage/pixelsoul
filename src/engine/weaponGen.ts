@@ -3,7 +3,9 @@ import {
   FLAWS,
   HIDDEN_SYNERGIES,
   MASTER_NODES,
+  getBrightDef,
   getFlawDef,
+  getMasterDef,
 } from "./dnaCatalog";
 import { COLOR_META, CORE_COLORS } from "./palette";
 import { SeededRng } from "./rng";
@@ -555,6 +557,48 @@ export function mutatePixelRandomly(
 }
 
 /**
+ * Exact stat contribution of ONE single revealed Pixel Mat of a given color
+ * taking the weapon's densityMultiplier into account.
+ */
+export function getMatPixelOwnStats(
+  color: ColorFamily,
+  densityMultiplier: number
+): Partial<BaseStats> {
+  const d = densityMultiplier;
+  switch (color) {
+    case "braise":
+      return { power: Math.round(4.5 * d), hp: Math.round(8 * d) };
+    case "givre":
+      return { speed: Math.round(3.2 * d), percee: Math.max(1, Math.round(1.4 * d)) };
+    case "seve":
+      return { hp: Math.round(30 * d), resist: Math.max(1, Math.round(1.2 * d)) };
+    case "eclat":
+      return {
+        resist: Math.max(1, Math.round(2.4 * d)),
+        hp: Math.round(16 * d),
+        interceptionBonus: Math.max(1, Math.round(0.9 * d)),
+      };
+    case "venin":
+      return { power: Math.round(3.0 * d), speed: Math.max(1, Math.round(1.6 * d)) };
+    case "echo":
+      return { speed: Math.round(2.0 * d), resist: Math.round(2.0 * d) };
+    default:
+      return {};
+  }
+}
+
+export function formatStatsInline(s: Partial<BaseStats>): string {
+  const parts: string[] = [];
+  if (s.hp) parts.push(`+${s.hp} PV`);
+  if (s.power) parts.push(`+${s.power} Puissance`);
+  if (s.speed) parts.push(`+${s.speed} Vitesse`);
+  if (s.resist) parts.push(`+${s.resist} Résistance`);
+  if (s.interceptionBonus) parts.push(`+${s.interceptionBonus}% Interception`);
+  if (s.percee) parts.push(`+${s.percee}% Percée`);
+  return parts.join(" · ") || "—";
+}
+
+/**
  * Computes complete combat stats & active DNA rules for a HeroBuild.
  */
 export function evaluateHero(hero: HeroBuild): EvaluatedHero {
@@ -572,38 +616,16 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
 
   const d = hero.weapon.densityMultiplier;
 
-  // 1. Contribution from revealed Pixels Mats (density-compensated!)
+  // 1. Contribution from revealed Pixels Mats (exact per-pixel formula)
   for (const p of hero.weapon.pixels) {
-    if (!p.revealed) continue;
-    if (p.kind === "mat") {
-      switch (p.color) {
-        case "braise":
-          stats.power += Math.round(4.5 * d);
-          stats.hp += Math.round(8 * d);
-          break;
-        case "givre":
-          stats.speed += Math.round(3.2 * d);
-          stats.percee += Math.round(1.4 * d);
-          break;
-        case "seve":
-          stats.hp += Math.round(30 * d);
-          stats.resist += Math.round(1.2 * d);
-          break;
-        case "eclat":
-          stats.resist += Math.round(2.4 * d);
-          stats.hp += Math.round(16 * d);
-          stats.interceptionBonus += Math.round(0.9 * d);
-          break;
-        case "venin":
-          stats.power += Math.round(3.0 * d);
-          stats.speed += Math.round(1.6 * d);
-          break;
-        case "echo":
-          stats.speed += Math.round(2.0 * d);
-          stats.resist += Math.round(2.0 * d);
-          break;
-      }
-    }
+    if (!p.revealed || p.kind !== "mat") continue;
+    const own = getMatPixelOwnStats(p.color, d);
+    if (own.hp) stats.hp += own.hp;
+    if (own.power) stats.power += own.power;
+    if (own.speed) stats.speed += own.speed;
+    if (own.resist) stats.resist += own.resist;
+    if (own.interceptionBonus) stats.interceptionBonus += own.interceptionBonus;
+    if (own.percee) stats.percee += own.percee;
   }
 
   const activeMasters = hero.weapon.masterNodes.filter((m) => m.revealed);
@@ -615,6 +637,9 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
     const mult = b.powerMultiplier;
     if (b.defId === "b_braise_percee") stats.percee += Math.round(25 * mult);
     if (b.defId === "b_givre_percee") stats.percee += Math.round(35 * mult);
+    if (b.defId === "b_givre_froid") {
+      stats.speed = Math.round(stats.speed * (1 + 0.16 * mult));
+    }
     if (b.defId === "b_venin_ombre") stats.percee += Math.round(30 * mult);
     if (b.defId === "b_seve_vital") stats.hp = Math.round(stats.hp * (1 + 0.18 * mult));
     if (b.defId === "b_seve_garde") {
@@ -633,6 +658,9 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
   for (const m of activeMasters) {
     if (m.defId === "m_givre_lance") {
       stats.percee += m.corruptedByFaille ? 100 : Math.round(45 * m.powerMultiplier);
+    }
+    if (m.defId === "m_givre_chrono") {
+      stats.speed = Math.round(stats.speed * (1 + 0.18 * m.powerMultiplier));
     }
     if (m.defId === "m_eclat_egide") {
       stats.interceptionBonus += m.corruptedByFaille ? 35 : 20;
@@ -672,9 +700,15 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
       stats.resist = Math.round(stats.resist * 0.6);
       stats.speed = Math.round(stats.speed * 1.24);
     }
-    if (f.defId === "f_exposed") {
-      stats.power = Math.round(stats.power * 1.18);
+    if (f.defId === "f_exposed") stats.power = Math.round(stats.power * 1.18);
+    if (f.defId === "f_mercy") stats.power = Math.round(stats.power * 1.42);
+    if (f.defId === "f_chaos_aim") {
+      stats.power = Math.round(stats.power * 1.28);
+      stats.percee += 15;
     }
+    if (f.defId === "f_no_dodge") stats.resist += 12;
+    if (f.defId === "f_late_bloomer") stats.hp = Math.round(stats.hp * 1.38);
+    if (f.defId === "f_blood_pact") stats.power = Math.round(stats.power * 1.32);
   }
 
   if (hasFlawEmpower && activeFlaws.length > 0) {
@@ -701,7 +735,285 @@ export function evaluateHero(hero: HeroBuild): EvaluatedHero {
   };
 }
 
+export interface ChemistryLink {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  fromCellId: string;
+  toCellIds: string[];
+  kind: "feed_same" | "feed_cross" | "corrupt";
+  color: ColorFamily;
+}
+
+export interface PixelInspection {
+  cell: PixelCell;
+  ownStats: Partial<BaseStats>;
+  feeds: Array<{
+    kind: "master" | "brillant";
+    name: string;
+    color: CoreColorFamily;
+    sameColor: boolean;
+    bonusLabel: string;
+    targetCellIds: string[];
+    toX: number;
+    toY: number;
+  }>;
+  fedBy: Array<{
+    cellId: string;
+    x: number;
+    y: number;
+    color: CoreColorFamily;
+    sameColor: boolean;
+    bonusLabel: string;
+  }>;
+  corruptsMasters: Array<{
+    groupId: string;
+    name: string;
+    corruptedName: string;
+    cellIds: string[];
+    toX: number;
+    toY: number;
+  }>;
+  corruptedByFlaws: Array<{
+    cellId: string;
+    name: string;
+    x: number;
+    y: number;
+  }>;
+  isAutonomousMat: boolean;
+  adjacentDormantSpecialsCount: number;
+}
+
+/**
+ * Computes the EXACT chemistry links & stat contributions of a single pixel
+ * so both the Canvas links and the UI Inspector show 100% transparent mechanics!
+ */
+export function inspectPixelChemistry(
+  weapon: WeaponDna,
+  cell: PixelCell
+): PixelInspection {
+  const cellMap = new Map<string, PixelCell>();
+  for (const c of weapon.pixels) cellMap.set(coordKey(c.x, c.y), c);
+
+  const ownStats =
+    cell.kind === "mat"
+      ? getMatPixelOwnStats(cell.color, weapon.densityMultiplier)
+      : {};
+
+  const feeds: PixelInspection["feeds"] = [];
+  const fedBy: PixelInspection["fedBy"] = [];
+  const corruptsMasters: PixelInspection["corruptsMasters"] = [];
+  const corruptedByFlaws: PixelInspection["corruptedByFlaws"] = [];
+  let adjacentDormantSpecialsCount = 0;
+
+  if (cell.kind === "mat" && cell.revealed) {
+    const seenMasters = new Set<string>();
+    const neighbors = getOrthogonalNeighbors(cell.x, cell.y, cellMap);
+    for (const n of neighbors) {
+      if (!n.revealed) {
+        if (n.kind === "master" || n.kind === "brillant") {
+          adjacentDormantSpecialsCount++;
+        }
+        continue;
+      }
+      if (n.kind === "master" && n.masterGroupId && !seenMasters.has(n.masterGroupId)) {
+        seenMasters.add(n.masterGroupId);
+        const m = weapon.masterNodes.find((x) => x.groupId === n.masterGroupId);
+        const def = getMasterDef(n.traitId);
+        if (m && def) {
+          const sameColor = cell.color === m.color;
+          feeds.push({
+            kind: "master",
+            name: m.corruptedByFaille ? def.corruptedName : def.name,
+            color: m.color,
+            sameColor,
+            bonusLabel: sameColor
+              ? "+15% puissance (même couleur)"
+              : "+6% résonance croisée",
+            targetCellIds: m.cellIds,
+            toX: m.anchorX + 0.5,
+            toY: m.anchorY + 0.5,
+          });
+        }
+      } else if (n.kind === "brillant") {
+        const def = getBrightDef(n.traitId);
+        if (def && cell.color === n.color) {
+          feeds.push({
+            kind: "brillant",
+            name: def.name,
+            color: def.color,
+            sameColor: true,
+            bonusLabel: "+12% puissance (même couleur)",
+            targetCellIds: [n.id],
+            toX: n.x,
+            toY: n.y,
+          });
+        }
+      }
+    }
+  } else if (cell.kind === "master" && cell.masterGroupId && cell.revealed) {
+    const m = weapon.masterNodes.find((x) => x.groupId === cell.masterGroupId);
+    if (m) {
+      const seenMats = new Set<string>();
+      const seenFlaws = new Set<string>();
+      for (const cid of m.cellIds) {
+        const gc = weapon.pixels.find((p) => p.id === cid);
+        if (!gc) continue;
+        for (const n of getOrthogonalNeighbors(gc.x, gc.y, cellMap)) {
+          if (!n.revealed || n.masterGroupId === m.groupId) continue;
+          if (n.kind === "mat" && !seenMats.has(n.id)) {
+            seenMats.add(n.id);
+            const same = n.color === m.color;
+            fedBy.push({
+              cellId: n.id,
+              x: n.x,
+              y: n.y,
+              color: n.color as CoreColorFamily,
+              sameColor: same,
+              bonusLabel: same ? "+15%" : "+6% croisé",
+            });
+          } else if (n.kind === "faille" && !seenFlaws.has(n.id)) {
+            seenFlaws.add(n.id);
+            const fdef = getFlawDef(n.traitId);
+            corruptedByFlaws.push({
+              cellId: n.id,
+              name: fdef?.name ?? "Faille",
+              x: n.x,
+              y: n.y,
+            });
+          }
+        }
+      }
+    }
+  } else if (cell.kind === "brillant" && cell.revealed) {
+    for (const n of getOrthogonalNeighbors(cell.x, cell.y, cellMap)) {
+      if (n.revealed && n.kind === "mat" && n.color === cell.color) {
+        fedBy.push({
+          cellId: n.id,
+          x: n.x,
+          y: n.y,
+          color: n.color as CoreColorFamily,
+          sameColor: true,
+          bonusLabel: "+12%",
+        });
+      }
+    }
+  } else if (cell.kind === "faille" && cell.revealed) {
+    const seenMasters = new Set<string>();
+    for (const n of getOrthogonalNeighbors(cell.x, cell.y, cellMap)) {
+      if (n.revealed && n.kind === "master" && n.masterGroupId && !seenMasters.has(n.masterGroupId)) {
+        seenMasters.add(n.masterGroupId);
+        const m = weapon.masterNodes.find((x) => x.groupId === n.masterGroupId);
+        const def = getMasterDef(n.traitId);
+        if (m && def) {
+          corruptsMasters.push({
+            groupId: m.groupId,
+            name: def.name,
+            corruptedName: def.corruptedName,
+            cellIds: m.cellIds,
+            toX: m.anchorX + 0.5,
+            toY: m.anchorY + 0.5,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    cell,
+    ownStats,
+    feeds,
+    fedBy,
+    corruptsMasters,
+    corruptedByFlaws,
+    isAutonomousMat: cell.kind === "mat" && feeds.length === 0,
+    adjacentDormantSpecialsCount,
+  };
+}
+
+/**
+ * Returns ALL active feeding & corruption links on the weapon for canvas circuit rendering!
+ */
+export function getAllChemistryLinks(weapon: WeaponDna): ChemistryLink[] {
+  const links: ChemistryLink[] = [];
+  for (const c of weapon.pixels) {
+    if (!c.revealed) continue;
+    if (c.kind === "mat") {
+      const info = inspectPixelChemistry(weapon, c);
+      for (const f of info.feeds) {
+        links.push({
+          fromX: c.x,
+          fromY: c.y,
+          toX: f.toX,
+          toY: f.toY,
+          fromCellId: c.id,
+          toCellIds: f.targetCellIds,
+          kind: f.sameColor ? "feed_same" : "feed_cross",
+          color: c.color,
+        });
+      }
+    } else if (c.kind === "faille") {
+      const info = inspectPixelChemistry(weapon, c);
+      for (const m of info.corruptsMasters) {
+        links.push({
+          fromX: c.x,
+          fromY: c.y,
+          toX: m.toX,
+          toY: m.toY,
+          fromCellId: c.id,
+          toCellIds: m.cellIds,
+          kind: "corrupt",
+          color: "faille",
+        });
+      }
+    }
+  }
+  return links;
+}
+
+export interface MatColorSummary {
+  color: CoreColorFamily;
+  totalCount: number;
+  feedingCount: number;
+  autonomousCount: number;
+  stats: Partial<BaseStats>;
+}
+
+/**
+ * Summarizes every revealed Pixel Mat by color: count, feeding vs autonomous, and exact summed stats!
+ */
+export function getMatColorBreakdown(weapon: WeaponDna): MatColorSummary[] {
+  const map = new Map<CoreColorFamily, MatColorSummary>();
+  for (const p of weapon.pixels) {
+    if (!p.revealed || p.kind !== "mat" || p.color === "faille") continue;
+    const col = p.color as CoreColorFamily;
+    let entry = map.get(col);
+    if (!entry) {
+      entry = {
+        color: col,
+        totalCount: 0,
+        feedingCount: 0,
+        autonomousCount: 0,
+        stats: {},
+      };
+      map.set(col, entry);
+    }
+    entry.totalCount += 1;
+    const info = inspectPixelChemistry(weapon, p);
+    if (info.feeds.length > 0) entry.feedingCount += 1;
+    else entry.autonomousCount += 1;
+
+    for (const [k, v] of Object.entries(info.ownStats)) {
+      const key = k as keyof BaseStats;
+      entry.stats[key] = (entry.stats[key] ?? 0) + (v ?? 0);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.totalCount - a.totalCount);
+}
+
 export function describeFlaw(defId: string): string {
   const f = getFlawDef(defId);
   return f ? `${f.shortDesc} ${f.compensationDesc}` : "";
 }
+
